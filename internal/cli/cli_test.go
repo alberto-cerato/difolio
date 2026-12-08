@@ -14,15 +14,15 @@ import (
 
 func TestParseArgs(t *testing.T) {
 	tests := []struct {
-		name       string
-		args       []string
-		wantErr    bool
-		wantHelp   bool
-		wantOut    string
-		wantPal    string
-		wantNoSum  bool
-		wantNoConn bool
-		wantShifts bool
+		name         string
+		args         []string
+		wantErr      bool
+		wantHelp     bool
+		wantOut      string
+		wantPal      string
+		wantNoSum    bool
+		wantShowConn bool
+		wantShifts   bool
 	}{
 		{
 			name:     "help flag exits cleanly",
@@ -36,13 +36,13 @@ func TestParseArgs(t *testing.T) {
 			wantPal: "default",
 		},
 		{
-			name:       "flags after positional arguments",
-			args:       []string{"old.pdf", "new.pdf", "-o", "out.pdf", "--palette", "colorblind", "--no-summary", "--no-connectors", "--show-shifts", "--pages", "1-3,5"},
-			wantOut:    "out.pdf",
-			wantPal:    "colorblind",
-			wantNoSum:  true,
-			wantNoConn: true,
-			wantShifts: true,
+			name:         "flags after positional arguments",
+			args:         []string{"old.pdf", "new.pdf", "-o", "out.pdf", "--palette", "colorblind", "--no-summary", "--show-connectors", "--show-shifts", "--pages", "1-3,5"},
+			wantOut:      "out.pdf",
+			wantPal:      "colorblind",
+			wantNoSum:    true,
+			wantShowConn: true,
+			wantShifts:   true,
 		},
 		{
 			name:    "flags before positional arguments",
@@ -80,7 +80,7 @@ func TestParseArgs(t *testing.T) {
 				return
 			}
 			if cfg.OutputPath != tc.wantOut || cfg.Palette.Name != tc.wantPal ||
-				cfg.NoSummary != tc.wantNoSum || cfg.NoConnectors != tc.wantNoConn || cfg.ShowShifts != tc.wantShifts {
+				cfg.NoSummary != tc.wantNoSum || cfg.ShowConnectors != tc.wantShowConn || cfg.ShowShifts != tc.wantShifts {
 				t.Fatalf("unexpected cfg: %+v", cfg)
 			}
 		})

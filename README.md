@@ -33,7 +33,7 @@ difolio <old.pdf> <new.pdf> [options]
 | `-o, --output <path>` | `diff.pdf` | Output path for the comparison PDF (atomic overwrite; protects inputs) |
 | `--palette <default\|colorblind>` | `default` | Color palette selection |
 | `--no-summary` | `false` | Skip generating the Page 1 Summary Cover Page |
-| `--no-connectors` | `false` | Disable cubic Bézier gutter connectors |
+| `--show-connectors` | `false` | Enable cubic Bézier gutter connectors (off by default) |
 | `--show-shifts` | `false` | Outline unchanged blocks shifted `> 4pt` or across pages |
 | `--pages <range>` | *(all)* | 1-based inclusive spread subset filter (e.g. `1-5,8`) |
 | `-h, --help` | `false` | Print usage help and exit `0` |

@@ -24,7 +24,7 @@ type Config struct {
 	PaletteName    string
 	Palette        palette.Palette
 	NoSummary      bool
-	NoConnectors   bool
+	ShowConnectors bool
 	ShowShifts     bool
 	PageRange      *diff.PageSet
 	GutterWidth    float64
@@ -45,7 +45,7 @@ Options:
   -o, --output <path>        Output path for the comparison PDF (default "diff.pdf")
       --palette <name>       Color scheme: default | colorblind (default "default")
       --no-summary           Skip generating the Page 1 Summary Cover Page
-      --no-connectors        Disable gutter connector splines between pages
+      --show-connectors      Draw gutter connector splines linking matching blocks
       --show-shifts          Draw faint dotted outlines around shifted unchanged blocks
       --pages <range>        Page/spread subset filter, 1-based inclusive (e.g. "1-5,8")
   -h, --help                 Show this help message and exit
@@ -78,7 +78,7 @@ func ParseArgs(args []string) (Config, error) {
 	fs.StringVarP(&cfg.OutputPath, "output", "o", "diff.pdf", "output path for comparison PDF")
 	fs.StringVar(&cfg.PaletteName, "palette", "default", "color palette: default or colorblind")
 	fs.BoolVar(&cfg.NoSummary, "no-summary", false, "skip summary cover page")
-	fs.BoolVar(&cfg.NoConnectors, "no-connectors", false, "disable gutter connectors")
+	fs.BoolVar(&cfg.ShowConnectors, "show-connectors", false, "enable gutter connectors between matching blocks")
 	fs.BoolVar(&cfg.ShowShifts, "show-shifts", false, "show dotted boxes for shifted unchanged blocks")
 	fs.StringVar(&pagesRaw, "pages", "", "1-based inclusive page/spread range (e.g. 1-5,8)")
 	fs.BoolVarP(&cfg.ShowHelp, "help", "h", false, "show help")

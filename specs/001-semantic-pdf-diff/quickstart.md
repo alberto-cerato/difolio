@@ -59,12 +59,12 @@ Verify:
 ### Scenario C — Visual Assets, Orphan Pages & Connectors (US3, SC-006)
 ```bash
 ./difolio old-assets.pdf new-assets.pdf -o out-assets.pdf
-./difolio old-assets.pdf new-assets.pdf -o out-no-conn.pdf --no-connectors
+./difolio old-assets.pdf new-assets.pdf -o out-conn.pdf --show-connectors
 ```
 Verify:
 - Replacing an embedded image with a different image of identical dimensions renders a dashed bounding box and `IMG CHANGED` badge.
 - Added/deleted pages pair with matching-dimension hatched placeholder pages labeled `"PAGE ADDED"` / `"PAGE DELETED"`.
-- `out-assets.pdf` shows low-opacity gutter connectors for same-spread correspondences; `out-no-conn.pdf` omits them.
+- `out-assets.pdf` omits gutter connectors by default; `out-conn.pdf` renders low-opacity text-edge-to-text-edge gutter connectors.
 
 ### Scenario D — Color-Blind Palette, Shifts & Page Subsets (US4, SC-005)
 ```bash

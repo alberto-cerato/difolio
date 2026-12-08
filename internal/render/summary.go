@@ -25,6 +25,7 @@ func buildSummaryCoverPage(
 	spreadRefs []*types.IndirectRef,
 	coverW, coverH float64,
 	pal palette.Palette,
+	showConnectors bool,
 ) (*types.IndirectRef, error) {
 	if coverW <= 0 || coverH <= 0 {
 		coverW, coverH = 792, 612
@@ -105,7 +106,7 @@ func buildSummaryCoverPage(
 	legendBot := cursorY - legendH
 	fmt.Fprintf(&stream, "q 0.98 0.985 0.99 rg %.3f %.3f %.3f %.3f re f 0.6 w 0.85 0.88 0.91 RG %.3f %.3f %.3f %.3f re S Q\n",
 		margin, legendBot, contentW, legendH, margin, legendBot, contentW, legendH)
-	drawSummaryLegend(&stream, margin+10.0, legendBot, contentW-20.0, legendH, pal)
+	drawSummaryLegend(&stream, margin+10.0, legendBot, contentW-20.0, legendH, pal, showConnectors)
 
 	// Interactive Change Index section.
 	cursorY = legendBot - 24.0
@@ -231,8 +232,12 @@ func buildSummaryCoverPage(
 	return pageRef, nil
 }
 
-func drawSummaryLegend(w *bytes.Buffer, x, y, width, height float64, pal palette.Palette) {
-	colW := width / 5.0
+func drawSummaryLegend(w *bytes.Buffer, x, y, width, height float64, pal palette.Palette, showConnectors bool) {
+	cols := 4.0
+	if showConnectors {
+		cols = 5.0
+	}
+	colW := width / cols
 	swW := 26.0
 	swH := 13.0
 	swY := y + height - 20.0
@@ -261,22 +266,21 @@ func drawSummaryLegend(w *bytes.Buffer, x, y, width, height float64, pal palette
 	fmt.Fprintf(w, "q 1 w %.4f %.4f %.4f RG %.3f %.3f m %.3f %.3f l S Q\n",
 		pal.DeletionStroke.R, pal.DeletionStroke.G, pal.DeletionStroke.B, c1+5.5, swY+swH/2.0, c1+5.5+swW, swY+swH/2.0)
 	fmt.Fprintf(w, "q BT /F2 9 Tf 0.14 0.18 0.24 rg 1 0 0 1 %.3f %.3f Tm (Deletion) Tj ET ", c1+swW+12, titleY)
-	fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Left bar + strike + right caret) Tj ET Q\n", c1, subY)
+	fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Removed text + left margin bar) Tj ET Q\n", c1, subY)
 
-	// 3. Modification (Macro + Micro)
+	// 3. Modification (word-level red/green diff, no yellow macro highlight)
 	c2 := x + 2*colW
-	if pal.ModificationMarginDash > 0 {
-		fmt.Fprintf(w, "q 3 w [%.1f %.1f] 0 d %.4f %.4f %.4f RG %.3f %.3f m %.3f %.3f l S Q\n",
-			pal.ModificationMarginDash, pal.ModificationMarginDash,
-			pal.ModificationStroke.R, pal.ModificationStroke.G, pal.ModificationStroke.B, c2+1.5, swY, c2+1.5, swY+swH)
-	} else {
-		fmt.Fprintf(w, "q %.4f %.4f %.4f rg %.3f %.3f 3 %.3f re f Q\n",
-			pal.ModificationStroke.R, pal.ModificationStroke.G, pal.ModificationStroke.B, c2, swY, swH)
-	}
-	fmt.Fprintf(w, "q /GSModFill gs %.4f %.4f %.4f rg %.3f %.3f %.3f %.3f re f Q\n",
-		pal.ModificationFill.R, pal.ModificationFill.G, pal.ModificationFill.B, c2+5.5, swY, swW, swH)
-	fmt.Fprintf(w, "q BT /F2 9 Tf 0.14 0.18 0.24 rg 1 0 0 1 %.3f %.3f Tm (Modification) Tj ET ", c2+swW+12, titleY)
-	fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Edited line + word-level diff) Tj ET Q\n", c2, subY)
+	halfW := (swW - 2.0) / 2.0
+	fmt.Fprintf(w, "q /GSDelFill gs %.4f %.4f %.4f rg %.3f %.3f %.3f %.3f re f Q\n",
+		pal.DeletionFill.R, pal.DeletionFill.G, pal.DeletionFill.B, c2, swY, halfW, swH)
+	fmt.Fprintf(w, "q 1 w %.4f %.4f %.4f RG %.3f %.3f m %.3f %.3f l S Q\n",
+		pal.DeletionStroke.R, pal.DeletionStroke.G, pal.DeletionStroke.B, c2, swY+swH/2.0, c2+halfW, swY+swH/2.0)
+	fmt.Fprintf(w, "q /GSAddFill gs %.4f %.4f %.4f rg %.3f %.3f %.3f %.3f re f Q\n",
+		pal.AdditionFill.R, pal.AdditionFill.G, pal.AdditionFill.B, c2+halfW+2.0, swY, halfW, swH)
+	fmt.Fprintf(w, "q 1 w %.4f %.4f %.4f RG %.3f %.3f m %.3f %.3f l S Q\n",
+		pal.AdditionStroke.R, pal.AdditionStroke.G, pal.AdditionStroke.B, c2+halfW+2.0, swY, c2+swW, swY)
+	fmt.Fprintf(w, "q BT /F2 9 Tf 0.14 0.18 0.24 rg 1 0 0 1 %.3f %.3f Tm (Modification) Tj ET ", c2+swW+8, titleY)
+	fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Word-level red / green diff) Tj ET Q\n", c2, subY)
 
 	// 4. Visual Asset Change
 	c3 := x + 3*colW
@@ -286,13 +290,15 @@ func drawSummaryLegend(w *bytes.Buffer, x, y, width, height float64, pal palette
 	fmt.Fprintf(w, "q BT /F2 9 Tf 0.14 0.18 0.24 rg 1 0 0 1 %.3f %.3f Tm (Visual Asset) Tj ET ", c3+swW+8, titleY)
 	fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Image / vector diff + badge) Tj ET Q\n", c3, subY)
 
-	// 5. Gutter Connector
-	c4 := x + 4*colW
-	fmt.Fprintf(w, "q /GSConn gs 1.2 w %.4f %.4f %.4f RG %.3f %.3f m %.3f %.3f %.3f %.3f %.3f %.3f c S Q\n",
-		pal.ConnectorStroke.R, pal.ConnectorStroke.G, pal.ConnectorStroke.B,
-		c4, swY+swH-2, c4+swW*0.4, swY+swH-2, c4+swW*0.6, swY+2, c4+swW, swY+2)
-	fmt.Fprintf(w, "q BT /F2 9 Tf 0.14 0.18 0.24 rg 1 0 0 1 %.3f %.3f Tm (Connector) Tj ET ", c4+swW+8, titleY)
-	fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Links blocks across gutter) Tj ET Q\n", c4, subY)
+	// 5. Optional Gutter Connector (only shown when --show-connectors is enabled)
+	if showConnectors {
+		c4 := x + 4*colW
+		fmt.Fprintf(w, "q /GSConn gs 1.2 w %.4f %.4f %.4f RG %.3f %.3f m %.3f %.3f %.3f %.3f %.3f %.3f c S Q\n",
+			pal.ConnectorStroke.R, pal.ConnectorStroke.G, pal.ConnectorStroke.B,
+			c4, swY+swH-2, c4+swW*0.4, swY+swH-2, c4+swW*0.6, swY+2, c4+swW, swY+2)
+		fmt.Fprintf(w, "q BT /F2 9 Tf 0.14 0.18 0.24 rg 1 0 0 1 %.3f %.3f Tm (Connector) Tj ET ", c4+swW+8, titleY)
+		fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Links blocks across gutter) Tj ET Q\n", c4, subY)
+	}
 }
 
 func wOr(b *bytes.Buffer) *bytes.Buffer {

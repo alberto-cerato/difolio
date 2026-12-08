@@ -28,7 +28,7 @@ Providing fewer than 2 or more than 2 positional arguments MUST print a clear us
 | `-o` | `--output` | `string` | `diff.pdf` | Destination path for the generated side-by-side comparison PDF. |
 | | `--palette` | `string` | `default` | Color palette: `default` or `colorblind`. Any other value exits with code `2`. |
 | | `--no-summary` | `bool` | `false` | Omit the Page 1 Summary Cover Page. |
-| | `--no-connectors` | `bool` | `false` | Omit gutter connector splines/leader lines between left and right pages. |
+| | `--show-connectors` | `bool` | `false` | Draw gutter connector splines linking matching blocks across inner margins and gutter (off by default). |
 | | `--show-shifts` | `bool` | `false` | Draw faint gray dotted outlines (`1pt`, `#8C959F`, `30%` opacity) around unchanged blocks shifted `> 4pt` or across pages. |
 | | `--pages` | `string` | *(all)* | 1-based inclusive page/spread subset filter (e.g., `1-5,8`). |
 | `-h` | `--help` | `bool` | `false` | Print usage help to `stdout` and exit with code `0`. |
@@ -91,7 +91,7 @@ page_num  := [1-9][0-9]*
 |---|---|---|
 | Addition | `#2EA043` 22% / `#1A7F37` 100% | `#0072B2` 22% / `#004C7A` 100% / solid underline + `+` margin glyph |
 | Deletion | `#F85149` 22% / `#CF222E` 100% | `#D55E00` 22% / `#9E4200` 100% / strikethrough + `-` margin glyph |
-| Modification (Macro) | `#D29922` 15% / `#9A6700` 100% | `#F0E442` 20% / `#857500` 100% / dashed margin bar (`3pt` dash) |
+| Modification (Word-Level) | Left: Deletion Fill + strikethrough + left margin bar; Right: Addition Fill + underline + right margin bar (no full-line yellow fill) | Left: Vermilion Deletion + `-` bar; Right: Blue Addition + underline + `+` bar |
 | Asset Change | Transparent / `#8250DF` 100% (`1.5pt` dashed) | Transparent / `#CC79A7` 100% / dotted bounding box (`2pt` dot) |
-| Gutter Connector | Transparent / `#6E7781` 35% | Transparent / `#57606A` 40% / thin solid spline |
+| Gutter Connector | Transparent / `#6E7781` 35% (text-edge to text-edge across inner margins & gutter) | Transparent / `#57606A` 40% / thin solid spline (text-edge to text-edge) |
 | Shift (`--show-shifts`) | Transparent / `#8C959F` 30% (`1pt` dotted) | Transparent / `#8C959F` 30% (`1pt` dotted) |

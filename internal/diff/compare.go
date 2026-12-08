@@ -85,9 +85,11 @@ type ShiftAnnotation struct {
 	SourcePageNumber int
 }
 
-// GutterConnector links corresponding left and right vertical anchors across the central gutter.
+// GutterConnector links corresponding left and right text-edge anchors across the inner margins and gutter.
 type GutterConnector struct {
+	LeftX  float64
 	LeftY  float64
+	RightX float64
 	RightY float64
 	Kind   ChangeKind
 }

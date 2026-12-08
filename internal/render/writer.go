@@ -23,10 +23,10 @@ var ErrOutputMatchesInput = errors.New("output path must not overwrite an input 
 
 // Options controls visual rendering options for the comparison PDF.
 type Options struct {
-	NoSummary    bool
-	NoConnectors bool
-	ShowShifts   bool
-	GutterWidth  float64
+	NoSummary      bool
+	ShowConnectors bool
+	ShowShifts     bool
+	GutterWidth    float64
 }
 
 // RenderPDF builds the complete side-by-side comparison PDF (with optional Summary Cover Page)
@@ -128,7 +128,7 @@ func RenderPDF(
 	if !opts.NoSummary {
 		summaryRef, err := buildSummaryCoverPage(
 			dst, pagesRef, fontRegRef, fontBoldRef, extGStates,
-			result, spreadRefs, coverW, coverH, pal,
+			result, spreadRefs, coverW, coverH, pal, opts.ShowConnectors,
 		)
 		if err != nil {
 			return fmt.Errorf("build summary cover page: %w", err)

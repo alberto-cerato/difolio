@@ -64,31 +64,24 @@ func drawSpreadOverlays(w *bytes.Buffer, sp diff.SpreadDiff, geom spreadGeometry
 		}
 	}
 
-	// 2. Two-tier Modifications (Macro fill + outer margin bars + Micro deletions/additions).
+	// 2. Modifications: crisp word-level red/green highlights + red left / green right outer margin bars (no yellow macro fill).
 	for _, mod := range sp.Modifications {
-		// Macro level (left & right).
-		for _, b := range mod.LeftMacroBoxes {
-			drawMultiplyRect(w, geom.leftTr.MapRect(b), geom.canvasH, "GSModFill", pal.ModificationFill)
-		}
-		for _, b := range mod.RightMacroBoxes {
-			drawMultiplyRect(w, geom.rightTr.MapRect(b), geom.canvasH, "GSModFill", pal.ModificationFill)
-		}
-		if !mod.LeftMarginSpan.IsEmpty() {
+		if len(mod.LeftMicroDeletions) > 0 && !mod.LeftMarginSpan.IsEmpty() {
 			drawOuterMarginBar(w, 6.0, geom.leftTr.MapY(mod.LeftMarginSpan.MinY), geom.leftTr.MapY(mod.LeftMarginSpan.MaxY),
-				geom.canvasH, pal.ModificationStroke, pal.ModificationMarginDash, "")
+				geom.canvasH, pal.DeletionStroke, 0, pal.DeletionMarginGlyph)
 		}
-		if !mod.RightMarginSpan.IsEmpty() {
+		if len(mod.RightMicroAdditions) > 0 && !mod.RightMarginSpan.IsEmpty() {
 			drawOuterMarginBar(w, geom.canvasW-9.0, geom.rightTr.MapY(mod.RightMarginSpan.MinY), geom.rightTr.MapY(mod.RightMarginSpan.MaxY),
-				geom.canvasH, pal.ModificationStroke, pal.ModificationMarginDash, "")
+				geom.canvasH, pal.AdditionStroke, 0, pal.AdditionMarginGlyph)
 		}
 
-		// Micro level: left removed words (Deletion fill + 1pt strikethrough).
+		// Left removed/replaced words (Deletion fill + 1pt strikethrough).
 		for _, b := range mod.LeftMicroDeletions {
 			r := geom.leftTr.MapRect(b)
 			drawMultiplyRect(w, r, geom.canvasH, "GSDelFill", pal.DeletionFill)
 			drawStrikethrough(w, r, geom.canvasH, pal.DeletionStroke)
 		}
-		// Micro level: right replacement words (Addition fill + 1pt bottom underline).
+		// Right replacement words (Addition fill + 1pt bottom underline).
 		for _, b := range mod.RightMicroAdditions {
 			r := geom.rightTr.MapRect(b)
 			drawMultiplyRect(w, r, geom.canvasH, "GSAddFill", pal.AdditionFill)
@@ -111,7 +104,7 @@ func drawSpreadOverlays(w *bytes.Buffer, sp diff.SpreadDiff, geom spreadGeometry
 		}
 	}
 
-	// 4. Deletions (left page fill + strikethrough + left margin bar; right page hairline + caret).
+	// 4. Deletions (left page fill + strikethrough + left margin bar; no horizontal target lines on right page).
 	for _, del := range sp.Deletions {
 		for _, b := range del.LeftBoxes {
 			r := geom.leftTr.MapRect(b)
@@ -121,13 +114,6 @@ func drawSpreadOverlays(w *bytes.Buffer, sp diff.SpreadDiff, geom spreadGeometry
 		if !del.LeftMarginSpan.IsEmpty() {
 			drawOuterMarginBar(w, 6.0, geom.leftTr.MapY(del.LeftMarginSpan.MinY), geom.leftTr.MapY(del.LeftMarginSpan.MaxY),
 				geom.canvasH, pal.DeletionStroke, 0, pal.DeletionMarginGlyph)
-		}
-		if del.HasRightTarget {
-			targetTopY := geom.rightTr.MapY(del.RightTargetY)
-			pdfY := model.ToPDFY(targetTopY, geom.canvasH)
-			xStart := geom.gutterX + geom.gutterW + 10.0
-			xEnd := geom.canvasW - 18.0
-			drawDeletionHairlineAndCaret(w, xStart, xEnd, pdfY, pal.DeletionStroke)
 		}
 	}
 
@@ -143,15 +129,21 @@ func drawSpreadOverlays(w *bytes.Buffer, sp diff.SpreadDiff, geom spreadGeometry
 		}
 	}
 
-	// 6. Gutter Connectors (low-opacity cubic Bézier splines across central gutter).
-	if !opts.NoConnectors {
-		x0 := geom.gutterX + 1.0
-		x3 := geom.gutterX + geom.gutterW - 1.0
-		cx1 := geom.gutterX + geom.gutterW*0.35
-		cx2 := geom.gutterX + geom.gutterW*0.65
+	// 6. Optional Gutter Connectors (--show-connectors): low-opacity cubic Bézier splines spanning directly from left text edge to right text edge.
+	if opts.ShowConnectors {
 		for _, conn := range sp.Connectors {
-			y0 := model.ToPDFY(geom.leftTr.MapY(conn.LeftY), geom.canvasH)
-			y3 := model.ToPDFY(geom.rightTr.MapY(conn.RightY), geom.canvasH)
+			p0 := geom.leftTr.MapPoint(model.Point{X: conn.LeftX, Y: conn.LeftY})
+			p3 := geom.rightTr.MapPoint(model.Point{X: conn.RightX, Y: conn.RightY})
+			x0 := p0.X
+			x3 := p3.X
+			if x3 <= x0 {
+				x0 = geom.gutterX + 1.0
+				x3 = geom.gutterX + geom.gutterW - 1.0
+			}
+			y0 := model.ToPDFY(p0.Y, geom.canvasH)
+			y3 := model.ToPDFY(p3.Y, geom.canvasH)
+			cx1 := x0 + (x3-x0)*0.40
+			cx2 := x0 + (x3-x0)*0.60
 			fmt.Fprintf(w, "q /GSConn gs 1 w %.4f %.4f %.4f RG %.3f %.3f m %.3f %.3f %.3f %.3f %.3f %.3f c S Q\n",
 				pal.ConnectorStroke.R, pal.ConnectorStroke.G, pal.ConnectorStroke.B,
 				x0, y0, cx1, y0, cx2, y3, x3, y3)
@@ -214,18 +206,6 @@ func drawOuterMarginBar(w *bytes.Buffer, x, minTopY, maxTopY, canvasH float64, c
 		fmt.Fprintf(w, "q BT /F2 9 Tf %.4f %.4f %.4f rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
 			col.R, col.G, col.B, gx, midY, escapePDFText(glyph))
 	}
-}
-
-func drawDeletionHairlineAndCaret(w *bytes.Buffer, xStart, xEnd, pdfY float64, col palette.Color) {
-	if xEnd <= xStart+6 {
-		return
-	}
-	// Inward-pointing caret (▸) at xStart + 1pt horizontal hairline across the target page.
-	fmt.Fprintf(w, "q %.4f %.4f %.4f rg %.3f %.3f m %.3f %.3f l %.3f %.3f l f ",
-		col.R, col.G, col.B,
-		xStart, pdfY+3.0, xStart+5.0, pdfY, xStart, pdfY-3.0)
-	fmt.Fprintf(w, "1 w %.4f %.4f %.4f RG %.3f %.3f m %.3f %.3f l S Q\n",
-		col.R, col.G, col.B, xStart+5.0, pdfY, xEnd, pdfY)
 }
 
 func drawAssetBoxAndBadge(w *bytes.Buffer, r model.Rect, canvasH float64, badge string, pal palette.Palette) {

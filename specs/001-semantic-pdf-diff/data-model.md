@@ -156,8 +156,10 @@ Top-level output of the comparison pipeline.
 - `Badge string`: Exact label `"IMG CHANGED"`, `"IMG ADDED"`, or `"IMG REMOVED"`.
 
 ### `GutterConnector`
-- `LeftY float64`: Vertical anchor on inner-right edge of left page.
-- `RightY float64`: Vertical anchor on inner-left edge of right page.
+- `LeftX float64`: Horizontal anchor at the right edge of the left-page text/asset block (ignoring empty inner page margin).
+- `LeftY float64`: Vertical anchor on the left-page block.
+- `RightX float64`: Horizontal anchor at the left edge of the right-page text/asset block (ignoring empty inner page margin).
+- `RightY float64`: Vertical anchor on the right-page block.
 - `Kind ChangeKind`: Links same-spread modified, added, or deleted correspondences only.
 
 ---
@@ -170,7 +172,7 @@ Top-level output of the comparison pipeline.
 - `OutputPath string` (default `"diff.pdf"`)
 - `PaletteName string` (`"default"` | `"colorblind"`, default `"default"`)
 - `NoSummary bool`
-- `NoConnectors bool`
+- `ShowConnectors bool` (default `false`)
 - `ShowShifts bool`
 - `PageRange *PageSet` (optional parsed 1-based inclusive set from `--pages`)
 - `GutterWidth float64` (default `30.0`, constrained to `[24.0, 36.0]`)

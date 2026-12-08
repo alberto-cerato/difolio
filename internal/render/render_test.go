@@ -108,9 +108,9 @@ func TestRenderPDF_SummaryLinksAndNoSummaryAndFeatures(t *testing.T) {
 		},
 	}
 
-	// Default with Summary Cover Page, connectors, and colorblind cues check.
-	outDefault, _ := runPipeline(t, oldSpec, newSpec, palette.Default(), Options{ShowShifts: true})
-	pdfCtx, _, err := extract.OpenContext(context.Background(), outDefault)
+	// Default with Summary Cover Page, shift outlines, and explicit --show-connectors enabled.
+	outWithConn, _ := runPipeline(t, oldSpec, newSpec, palette.Default(), Options{ShowShifts: true, ShowConnectors: true})
+	pdfCtx, _, err := extract.OpenContext(context.Background(), outWithConn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,8 @@ func TestRenderPDF_SummaryLinksAndNoSummaryAndFeatures(t *testing.T) {
 		}
 	}
 
-	// Verify Spread 1 content stream contains Multiply ExtGStates, IMG CHANGED, shift outline, and Bezier connector ('c').
+	// Verify Spread 1 content stream contains word-level Deletion/Addition Multiply ExtGStates,
+	// IMG CHANGED, shift outline, and Bezier connector ('c'), and omits yellow macro fill (/GSModFill).
 	p2Dict, _, _, err := pdfCtx.PageDict(context.Background(), 2, true)
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +163,10 @@ func TestRenderPDF_SummaryLinksAndNoSummaryAndFeatures(t *testing.T) {
 		t.Fatal(err)
 	}
 	p2Str := string(p2Bytes)
-	for _, want := range []string{"/GSModFill gs", "/GSDelFill gs", "/GSAddFill gs", "/GSShift gs", "/GSConn gs", "IMG CHANGED", " c S Q"} {
+	if strings.Contains(p2Str, "/GSModFill gs") {
+		t.Fatalf("spread 1 should not draw yellow macro modification fill (/GSModFill gs)")
+	}
+	for _, want := range []string{"/GSDelFill gs", "/GSAddFill gs", "/GSShift gs", "/GSConn gs", "IMG CHANGED", " c S Q"} {
 		if !strings.Contains(p2Str, want) {
 			t.Fatalf("spread 1 stream missing expected operator %q", want)
 		}
@@ -181,8 +185,8 @@ func TestRenderPDF_SummaryLinksAndNoSummaryAndFeatures(t *testing.T) {
 		t.Fatalf("spread 2 missing PAGE ADDED placeholder label")
 	}
 
-	// Verify --no-summary and --no-connectors and --palette colorblind.
-	outCB, _ := runPipeline(t, oldSpec, newSpec, palette.Colorblind(), Options{NoSummary: true, NoConnectors: true})
+	// Verify default (ShowConnectors=false) omits connectors, --no-summary omits cover, and --palette colorblind renders cues.
+	outCB, _ := runPipeline(t, oldSpec, newSpec, palette.Colorblind(), Options{NoSummary: true})
 	cbCtx, _, err := extract.OpenContext(context.Background(), outCB)
 	if err != nil {
 		t.Fatal(err)
@@ -200,9 +204,9 @@ func TestRenderPDF_SummaryLinksAndNoSummaryAndFeatures(t *testing.T) {
 	}
 	cbStr := string(cbP1Bytes)
 	if strings.Contains(cbStr, "/GSConn gs") {
-		t.Fatalf("--no-connectors should suppress /GSConn connectors")
+		t.Fatalf("gutter connectors should be off by default")
 	}
-	for _, cue := range []string{"(+) Tj", "(-) Tj", "[3.0 3.0] 0 d", "[2.0 2.0] 0 d"} {
+	for _, cue := range []string{"(+) Tj", "(-) Tj", "[2.0 2.0] 0 d"} {
 		if !strings.Contains(cbStr, cue) {
 			t.Fatalf("colorblind spread missing redundant non-color cue %q", cue)
 		}
@@ -328,5 +332,72 @@ func TestRenderPDF_PreservesFormXObjectIndirectResources(t *testing.T) {
 		if err != nil || len(subXDict) == 0 {
 			t.Fatalf("%s Form XObject nested /XObject is empty — indirect image references were dropped", side)
 		}
+	}
+}
+
+func TestRenderPDF_VectorDiagramLabelsDoNotGetTextHighlights(t *testing.T) {
+	// A 2-box vector diagram with text labels inside its boxes.
+	diagramOps := "0.8 w 100 500 100 60 re S 205 500 100 60 re S"
+	oldSpec := testpdf.DocumentSpec{
+		Pages: []testpdf.PageSpec{
+			{
+				Width:  612,
+				Height: 792,
+				Paths:  []testpdf.PathItem{{RawOps: diagramOps}},
+				Texts: []testpdf.TextItem{
+					{X: 115, Y: 265, FontSize: 10, Text: "BoxAlpha"},
+					{X: 220, Y: 265, FontSize: 10, Text: "BoxBeta"},
+					{X: 100, Y: 340, FontSize: 11, Text: "Figura 1.1: Sample removed diagram."},
+				},
+			},
+		},
+	}
+	newSpec := testpdf.DocumentSpec{
+		Pages: []testpdf.PageSpec{
+			{
+				Width:  612,
+				Height: 792,
+				Paths:  []testpdf.PathItem{{RawOps: "0.8 w 100 200 80 60 re S 185 200 80 60 re S 270 200 80 60 re S"}},
+				Texts: []testpdf.TextItem{
+					{X: 110, Y: 565, FontSize: 10, Text: "AddedBoxOne"},
+					{X: 195, Y: 565, FontSize: 10, Text: "AddedBoxTwo"},
+					{X: 280, Y: 565, FontSize: 10, Text: "AddedBoxThree"},
+					{X: 100, Y: 340, FontSize: 11, Text: "Figura 1.1: Sample removed diagram."},
+				},
+			},
+		},
+	}
+
+	_, res := runPipeline(t, oldSpec, newSpec, palette.Default(), Options{NoSummary: true})
+	sp := res.Spreads[0]
+
+	if len(sp.AssetChanges) != 2 {
+		t.Fatalf("expected 2 asset changes (IMG REMOVED + IMG ADDED), got %d: %+v", len(sp.AssetChanges), sp.AssetChanges)
+	}
+	if len(sp.Deletions) != 0 {
+		t.Fatalf("IMG REMOVED diagram labels must not produce text Deletions/strikethroughs, got %d deletions", len(sp.Deletions))
+	}
+	if len(sp.Additions) != 0 {
+		t.Fatalf("IMG ADDED diagram labels must not produce text Additions/green highlights, got %d additions", len(sp.Additions))
+	}
+
+	// Editing only an interior label inside an otherwise identical vector diagram must trigger IMG CHANGED.
+	editedSpec := testpdf.DocumentSpec{
+		Pages: []testpdf.PageSpec{
+			{
+				Width:  612,
+				Height: 792,
+				Paths:  []testpdf.PathItem{{RawOps: diagramOps}},
+				Texts: []testpdf.TextItem{
+					{X: 115, Y: 265, FontSize: 10, Text: "BoxAlpha"},
+					{X: 220, Y: 265, FontSize: 10, Text: "BoxGamma"},
+					{X: 100, Y: 340, FontSize: 11, Text: "Figura 1.1: Sample removed diagram."},
+				},
+			},
+		},
+	}
+	_, editedRes := runPipeline(t, oldSpec, editedSpec, palette.Default(), Options{NoSummary: true})
+	if len(editedRes.Spreads[0].AssetChanges) != 1 || editedRes.Spreads[0].AssetChanges[0].Badge != "IMG CHANGED" {
+		t.Fatalf("editing an interior diagram label should trigger IMG CHANGED, got %+v", editedRes.Spreads[0].AssetChanges)
 	}
 }
