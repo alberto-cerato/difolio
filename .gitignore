@@ -1,0 +1,23 @@
+# Compiled Go binaries & test outputs
+/difolio
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.txt
+vendor/
+
+# Generated comparison PDFs
+diff.pdf
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+*~
+.vscode/
+.idea/
