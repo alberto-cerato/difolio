@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation & Project Specification
+    url: https://github.com/alberto-cerato/difolio/blob/main/docs/difolio_project_specification.md
+    about: Read the visual diff specification, CLI contract, and non-goals

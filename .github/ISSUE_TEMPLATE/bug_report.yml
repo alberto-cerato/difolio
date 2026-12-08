@@ -1,0 +1,63 @@
+name: Bug report
+description: Report incorrect diffs, layout quirks, font/CMap decoding issues, or crashes
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue with **difolio**! Please share as much context as you can so we can reproduce it cleanly.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the unexpected diff highlight, layout issue, or error message.
+      placeholder: e.g., Page 4 shows false highlights on an unchanged two-column table...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect difolio to render or output?
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: CLI command used
+      placeholder: difolio old.pdf new.pdf -o diff.pdf --palette colorblind
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: difolio version
+      description: Output of `difolio --version`
+      placeholder: difolio v0.2.0 (...)
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux (amd64)
+        - Linux (arm64)
+        - macOS (Apple Silicon / arm64)
+        - macOS (Intel / amd64)
+        - Windows (amd64)
+        - Windows (arm64)
+    validations:
+      required: true
+  - type: input
+    id: generator
+    attributes:
+      label: PDF generator (if known)
+      description: What tool created the input PDFs? (e.g., pdfLaTeX, LuaLaTeX, Microsoft Word, Google Docs, LibreOffice, Chrome, Figma)
+      placeholder: e.g., pdfLaTeX / Word / Chrome
+  - type: textarea
+    id: sample
+    attributes:
+      label: Sample PDFs or screenshots (optional)
+      description: Drag-and-drop minimal/redacted `old.pdf` and `new.pdf` files or a screenshot of the affected spread. Never upload confidential documents.

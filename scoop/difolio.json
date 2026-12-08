@@ -1,0 +1,31 @@
+{
+  "version": "0.2.0",
+  "description": "Semantic, layout-aware side-by-side PDF diff CLI tool",
+  "homepage": "https://github.com/alberto-cerato/difolio",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/alberto-cerato/difolio/releases/download/v0.2.0/difolio_v0.2.0_windows_amd64.zip",
+      "hash": "c6155a6731b154ebaf13034353e5ad8fab6f625da903158e4646373a7418ac01"
+    },
+    "arm64": {
+      "url": "https://github.com/alberto-cerato/difolio/releases/download/v0.2.0/difolio_v0.2.0_windows_arm64.zip",
+      "hash": "f98336f4dba4273738852287137c50524f8d2acaa50e4be24a983b91abff2a95"
+    }
+  },
+  "bin": "difolio.exe",
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/alberto-cerato/difolio/releases/download/v$version/difolio_v$version_windows_amd64.zip"
+      },
+      "arm64": {
+        "url": "https://github.com/alberto-cerato/difolio/releases/download/v$version/difolio_v$version_windows_arm64.zip"
+      }
+    },
+    "hash": {
+      "url": "$baseurl/SHA256SUMS.txt"
+    }
+  }
+}

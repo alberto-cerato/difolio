@@ -1,8 +1,8 @@
 # `difolio`
 
 [![CI](https://github.com/alberto-cerato/difolio/actions/workflows/ci.yml/badge.svg)](https://github.com/alberto-cerato/difolio/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v0.2.0-blue.svg)](https://github.com/alberto-cerato/difolio/releases)
-[![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Release](https://img.shields.io/github/v/release/alberto-cerato/difolio?display_name=tag)](https://github.com/alberto-cerato/difolio/releases)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/alberto-cerato/difolio)](go.mod)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **`difolio`** (Diff + Folio) is a portable, single-binary Go CLI tool that compares two fixed-layout PDF documents (`old.pdf` and `new.pdf`) and generates a self-contained **side-by-side comparison PDF** (`diff.pdf`).
@@ -39,10 +39,17 @@ Pass `--palette colorblind` for a Deuteranopia-, Protanopia-, Tritanopia-, and g
 
 ## Installation / Build
 
-Download a pre-built static binary from [GitHub Releases](https://github.com/alberto-cerato/difolio/releases), install via Go, or build from source:
+Install via **Homebrew**, **Scoop**, **Go**, pre-built archives from [GitHub Releases](https://github.com/alberto-cerato/difolio/releases), or build from source:
 
 ```bash
-# Install via Go
+# Homebrew (macOS / Linux)
+brew tap alberto-cerato/difolio https://github.com/alberto-cerato/difolio
+brew install difolio
+
+# Scoop (Windows)
+scoop install https://raw.githubusercontent.com/alberto-cerato/difolio/main/scoop/difolio.json
+
+# Go install
 go install github.com/alberto-cerato/difolio/cmd/difolio@latest
 
 # Or build a portable static binary from source
