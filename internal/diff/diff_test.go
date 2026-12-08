@@ -449,3 +449,69 @@ func TestAlignPages_HeadingBoostPrefersMatchingChapterHeading(t *testing.T) {
 		t.Fatalf("expected heading boost to pair oldPage with rewrittenSameChapter (page 2), got %+v", pairs)
 	}
 }
+
+func TestCompare_PageNumberFooterDoesNotOutvoteReflowedParagraph(t *testing.T) {
+	// Regression test: when a multi-word paragraph reflows from Page 1 past the
+	// page-number footer ("1") onto a newly added later page, unweighted LIS picked
+	// the 1-character footer "1" over the 20-word paragraph, causing false deletion
+	// and addition highlights on the unchanged paragraph.
+	reflowed := "All regression tests remain green and the final vector document preserves complete fidelity across accented characters and rotated pages."
+	sharedIntro := "This introductory executive summary remains anchored at the top of page one across both document revisions."
+	sharedTable := "Platform compatibility matrix verified across Linux, macOS, and Windows without any external runtime binary dependencies."
+
+	oldDoc := model.Document{
+		Pages: []model.Page{
+			makePage(1, []model.TextBlock{
+				makeBlock("old", 1, 0, 100, sharedIntro),
+				makeBlock("old", 1, 1, 180, sharedTable),
+				makeBlock("old", 1, 2, 300, "3 Final Conclusions"),
+				makeBlock("old", 1, 3, 340, reflowed),
+				makeBlock("old", 1, 4, 740, "1"),
+			}),
+		},
+	}
+	newDoc := model.Document{
+		Pages: []model.Page{
+			makePage(1, []model.TextBlock{
+				makeBlock("new", 1, 0, 100, sharedIntro),
+				makeBlock("new", 1, 1, 180, sharedTable),
+				makeBlock("new", 1, 2, 740, "1"),
+			}),
+			makePage(2, []model.TextBlock{
+				makeBlock("new", 2, 0, 100, "3 Appendix A: Newly Inserted Landscape Schematic"),
+				makeBlock("new", 2, 1, 160, "Brand new landscape page inserted in the middle of the revision."),
+				makeBlock("new", 2, 2, 560, "2"),
+			}),
+			makePage(3, []model.TextBlock{
+				makeBlock("new", 3, 0, 100, "4 Final Conclusions"),
+				makeBlock("new", 3, 1, 140, reflowed),
+				makeBlock("new", 3, 2, 740, "3"),
+			}),
+		},
+	}
+
+	res, err := Compare(oldDoc, newDoc, Options{Now: fixedTime})
+	if err != nil {
+		t.Fatalf("Compare failed: %v", err)
+	}
+	if res.Spreads[0].Kind != SpreadPaired {
+		t.Fatalf("spread 1 kind = %v, want paired", res.Spreads[0].Kind)
+	}
+
+	// Page 1 spread must NOT mark the reflowed paragraph (Y=340) or footer "1" (Y=740) as deleted.
+	for _, del := range res.Spreads[0].Deletions {
+		if del.LeftMarginSpan.MinY >= 335 && del.LeftMarginSpan.MinY <= 355 {
+			t.Fatalf("spread 1 falsely marked reflowed paragraph as deleted (outvoted by footer '1'): %+v", del)
+		}
+		if del.LeftMarginSpan.MinY >= 735 {
+			t.Fatalf("spread 1 falsely marked unchanged footer '1' as deleted: %+v", del)
+		}
+	}
+	// Page 3 spread must NOT mark the unchanged reflowed paragraph (Y=140) as an addition.
+	p3 := res.Spreads[len(res.Spreads)-1]
+	for _, add := range p3.Additions {
+		if add.MarginSpan.MinY >= 135 && add.MarginSpan.MinY <= 155 {
+			t.Fatalf("spread 3 falsely marked unchanged reflowed paragraph as an Addition: %+v", add)
+		}
+	}
+}

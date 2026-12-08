@@ -351,7 +351,7 @@ func patienceBlockLCS(oldFlat, newFlat []flatBlock, oLo, oHi, nLo, nHi int) []bl
 
 	var mid []blockMatch
 	if len(uniques) > 0 {
-		lis := longestIncreasingMatches(uniques)
+		lis := heaviestIncreasingMatches(uniques, oldFlat)
 		curO, curN := oLo, nLo
 		for _, m := range lis {
 			mid = append(mid, patienceBlockLCS(oldFlat, newFlat, curO, m.oldIdx, curN, m.newIdx)...)
@@ -370,6 +370,61 @@ func patienceBlockLCS(oldFlat, newFlat []flatBlock, oLo, oHi, nLo, nHi int) []bl
 	out = append(out, mid...)
 	out = append(out, suffix...)
 	return out
+}
+
+func blockAnchorWeight(b model.TextBlock) int {
+	w := 0
+	inWord := false
+	for _, r := range b.Text {
+		if unicode.IsSpace(r) {
+			inWord = false
+		} else if !inWord {
+			inWord = true
+			w++
+		}
+	}
+	if w < 1 {
+		return 1
+	}
+	return w
+}
+
+// heaviestIncreasingMatches selects the maximum word-weight strictly increasing subsequence
+// of unique block anchors so multi-word reflowed paragraphs are never outvoted by single-token
+// page numbers or footers. Falls back to O(n log n) unweighted LIS for very large inputs.
+func heaviestIncreasingMatches(items []blockMatch, oldFlat []flatBlock) []blockMatch {
+	n := len(items)
+	if n == 0 {
+		return nil
+	}
+	if n > 2000 {
+		return longestIncreasingMatches(items)
+	}
+	best := make([]int, n)
+	prev := make([]int, n)
+	bestEnd := 0
+	for i, it := range items {
+		w := blockAnchorWeight(oldFlat[it.oldIdx].block)
+		best[i] = w
+		prev[i] = -1
+		for j := 0; j < i; j++ {
+			if items[j].newIdx < it.newIdx && best[j]+w > best[i] {
+				best[i] = best[j] + w
+				prev[i] = j
+			}
+		}
+		if best[i] > best[bestEnd] {
+			bestEnd = i
+		}
+	}
+	var rev []blockMatch
+	for cur := bestEnd; cur != -1; cur = prev[cur] {
+		rev = append(rev, items[cur])
+	}
+	for l, r := 0, len(rev)-1; l < r; l, r = l+1, r-1 {
+		rev[l], rev[r] = rev[r], rev[l]
+	}
+	return rev
 }
 
 func longestIncreasingMatches(items []blockMatch) []blockMatch {
@@ -418,20 +473,25 @@ func dpBlockLCS(oldFlat, newFlat []flatBlock, oLo, oHi, nLo, nHi int) []blockMat
 		dp[i] = make([]int, n+1)
 	}
 	for i := m - 1; i >= 0; i-- {
+		w := blockAnchorWeight(oldFlat[oLo+i].block)
 		for j := n - 1; j >= 0; j-- {
-			if blocksEqualForGlobalLCS(oldFlat[oLo+i], newFlat[nLo+j]) {
-				dp[i][j] = dp[i+1][j+1] + 1
-			} else if dp[i+1][j] >= dp[i][j+1] {
-				dp[i][j] = dp[i+1][j]
-			} else {
-				dp[i][j] = dp[i][j+1]
+			best := dp[i+1][j]
+			if dp[i][j+1] > best {
+				best = dp[i][j+1]
 			}
+			if blocksEqualForGlobalLCS(oldFlat[oLo+i], newFlat[nLo+j]) {
+				if take := dp[i+1][j+1] + w; take > best {
+					best = take
+				}
+			}
+			dp[i][j] = best
 		}
 	}
 	var out []blockMatch
 	i, j := 0, 0
 	for i < m && j < n {
-		if blocksEqualForGlobalLCS(oldFlat[oLo+i], newFlat[nLo+j]) {
+		w := blockAnchorWeight(oldFlat[oLo+i].block)
+		if blocksEqualForGlobalLCS(oldFlat[oLo+i], newFlat[nLo+j]) && dp[i][j] == dp[i+1][j+1]+w {
 			out = append(out, blockMatch{oldIdx: oLo + i, newIdx: nLo + j})
 			i++
 			j++
