@@ -1,7 +1,7 @@
 # `difolio`
 
 [![CI](https://github.com/alberto-cerato/difolio/actions/workflows/ci.yml/badge.svg)](https://github.com/alberto-cerato/difolio/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v0.1.0-blue.svg)](https://github.com/alberto-cerato/difolio/releases)
+[![Release](https://img.shields.io/badge/release-v0.2.0-blue.svg)](https://github.com/alberto-cerato/difolio/releases)
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](go.mod)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
