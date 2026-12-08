@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/alberto-cerato/difolio/internal/diff"
@@ -33,6 +34,7 @@ func buildSummaryCoverPages(
 	coverW, coverH float64,
 	pal palette.Palette,
 	showConnectors bool,
+	issuesURL string,
 ) ([]*types.IndirectRef, error) {
 	if coverW <= 0 || coverH <= 0 {
 		coverW, coverH = 792, 612
@@ -67,6 +69,16 @@ func buildSummaryCoverPages(
 	ts := result.GeneratedAt.UTC().Format(time.RFC3339)
 	fmt.Fprintf(&p1Stream, "q BT /F1 9.5 Tf 0.45 0.50 0.56 rg 1 0 0 1 %.3f %.3f Tm (Generated: %s  |  Palette: %s) Tj ET Q\n",
 		margin, cursorY-18, escapePDFText(ts), escapePDFText(pal.Name))
+
+	// Top-right clickable link to the project issue tracker for easy bug reporting.
+	var p1HeaderAnnots types.Array
+	if issuesURL != "" {
+		linkRef, err := writeSummaryIssuesLink(dst, &p1Stream, margin+contentW, cursorY, issuesURL)
+		if err != nil {
+			return nil, err
+		}
+		p1HeaderAnnots = append(p1HeaderAnnots, *linkRef)
+	}
 
 	// Metadata box.
 	cursorY -= 34.0
@@ -135,7 +147,7 @@ func buildSummaryCoverPages(
 		cursorY -= 26.0
 		fmt.Fprintf(&p1Stream, "q BT /F1 11 Tf 0.20 0.45 0.28 rg 1 0 0 1 %.3f %.3f Tm (0 changes found - documents are semantically identical.) Tj ET Q\n",
 			margin, cursorY)
-		p1Ref, err := registerSummaryPage(dst, pagesRef, fontRegRef, fontBoldRef, extGStates, p1Stream.Bytes(), nil, coverW, coverH)
+		p1Ref, err := registerSummaryPage(dst, pagesRef, fontRegRef, fontBoldRef, extGStates, p1Stream.Bytes(), p1HeaderAnnots, coverW, coverH)
 		if err != nil {
 			return nil, err
 		}
@@ -150,11 +162,12 @@ func buildSummaryCoverPages(
 	if len(changed) <= singlePageCapacity {
 		fmt.Fprintf(&p1Stream, "q BT /F2 12 Tf 0.12 0.16 0.22 rg 1 0 0 1 %.3f %.3f Tm (Interactive Change Index) Tj ET Q\n", margin, cursorY)
 		writeSummaryTableHeader(&p1Stream, margin, contentW, tableHeaderY, rowH)
-		annots, err := writeSummaryTableRows(dst, &p1Stream, changed, margin, contentW, firstRowY, rowH)
+		rowAnnots, err := writeSummaryTableRows(dst, &p1Stream, changed, margin, contentW, firstRowY, rowH)
 		if err != nil {
 			return nil, err
 		}
-		p1Ref, err := registerSummaryPage(dst, pagesRef, fontRegRef, fontBoldRef, extGStates, p1Stream.Bytes(), annots, coverW, coverH)
+		allP1Annots := append(p1HeaderAnnots, rowAnnots...)
+		p1Ref, err := registerSummaryPage(dst, pagesRef, fontRegRef, fontBoldRef, extGStates, p1Stream.Bytes(), allP1Annots, coverW, coverH)
 		if err != nil {
 			return nil, err
 		}
@@ -175,13 +188,14 @@ func buildSummaryCoverPages(
 	fmt.Fprintf(&p1Stream, "q BT /F2 12 Tf 0.12 0.16 0.22 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
 		margin, cursorY, escapePDFText(p1Heading))
 	writeSummaryTableHeader(&p1Stream, margin, contentW, tableHeaderY, rowH)
-	p1Annots, err := writeSummaryTableRows(dst, &p1Stream, chunks[0], margin, contentW, firstRowY, rowH)
+	p1RowAnnots, err := writeSummaryTableRows(dst, &p1Stream, chunks[0], margin, contentW, firstRowY, rowH)
 	if err != nil {
 		return nil, err
 	}
 	writeSummaryFooter(&p1Stream, margin, contentW, margin+4.0, 1, len(chunks[0]), len(changed), 1, totalPages)
 
-	p1Ref, err := registerSummaryPage(dst, pagesRef, fontRegRef, fontBoldRef, extGStates, p1Stream.Bytes(), p1Annots, coverW, coverH)
+	allP1Annots := append(p1HeaderAnnots, p1RowAnnots...)
+	p1Ref, err := registerSummaryPage(dst, pagesRef, fontRegRef, fontBoldRef, extGStates, p1Stream.Bytes(), allP1Annots, coverW, coverH)
 	if err != nil {
 		return nil, err
 	}
@@ -224,6 +238,52 @@ func buildSummaryCoverPages(
 	}
 
 	return summaryRefs, nil
+}
+
+func writeSummaryIssuesLink(dst *pdfmodel.XRefTable, stream *bytes.Buffer, rightX, titleY float64, issuesURL string) (*types.IndirectRef, error) {
+	const (
+		btnW = 126.0
+		btnH = 22.0
+	)
+	btnX := rightX - btnW
+	btnBot := titleY - 1.0
+
+	// Compact clickable pill in the top-right header.
+	fmt.Fprintf(stream, "q 0.94 0.97 1.00 rg %.3f %.3f %.3f %.3f re f 0.6 w 0.72 0.82 0.94 RG %.3f %.3f %.3f %.3f re S ",
+		btnX, btnBot, btnW, btnH, btnX, btnBot, btnW, btnH)
+	fmt.Fprintf(stream, "BT /F2 9 Tf 0.04 0.35 0.65 rg 1 0 0 1 %.3f %.3f Tm (Report a bug / issue ->) Tj ET Q\n",
+		btnX+12.0, btnBot+7.5)
+
+	displayURL := strings.TrimPrefix(strings.TrimPrefix(issuesURL, "https://"), "http://")
+	urlW := float64(len(displayURL)) * 3.55
+	urlX := rightX - urlW
+	if urlX < btnX-40.0 {
+		urlX = btnX - 40.0
+	}
+	urlY := titleY - 18.0
+	fmt.Fprintf(stream, "q BT /F1 7.8 Tf 0.42 0.47 0.54 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
+		urlX, urlY, escapePDFText(displayURL))
+
+	rectX1 := math.Min(btnX, urlX)
+	rectY1 := urlY - 3.0
+	rectY2 := btnBot + btnH
+
+	linkDict := types.Dict{
+		"Type":    types.Name("Annot"),
+		"Subtype": types.Name("Link"),
+		"Rect":    types.Array{types.Float(rectX1), types.Float(rectY1), types.Float(rightX), types.Float(rectY2)},
+		"Border":  types.Array{types.Integer(0), types.Integer(0), types.Integer(0)},
+		"A": types.Dict{
+			"Type": types.Name("Action"),
+			"S":    types.Name("URI"),
+			"URI":  types.StringLiteral(escapePDFText(issuesURL)),
+		},
+	}
+	linkRef, err := dst.IndRefForNewObject(linkDict)
+	if err != nil {
+		return nil, fmt.Errorf("register summary issues uri annotation: %w", err)
+	}
+	return linkRef, nil
 }
 
 func paginateChangedRows(rows []changedSpreadRow, firstCap, contCap int) [][]changedSpreadRow {

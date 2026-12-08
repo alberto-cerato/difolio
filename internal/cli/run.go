@@ -87,6 +87,7 @@ func execute(ctx context.Context, cfg Config, nowFn func() time.Time) error {
 		ShowConnectors: cfg.ShowConnectors,
 		ShowShifts:     cfg.ShowShifts,
 		GutterWidth:    cfg.GutterWidth,
+		Version:        ResolvedVersion(),
 	}
 	if err := render.RenderPDF(ctx, result, cfg.OldPath, cfg.NewPath, cfg.Palette, renderOpts, cfg.OutputPath); err != nil {
 		return fmt.Errorf("render comparison pdf: %w", err)
