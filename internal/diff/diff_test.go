@@ -421,3 +421,31 @@ func TestCompare_SameSpreadBlocksReconciledAcrossReorderedChapterAnchors(t *test
 		t.Fatalf("expected same-spread paragraph to be reconciled as a 2-word Modification, got spreads: %+v", res.Spreads)
 	}
 }
+
+func TestAlignPages_HeadingBoostPrefersMatchingChapterHeading(t *testing.T) {
+	makeHeadingBlock := func(side string, pNum int, heading string) model.TextBlock {
+		b := makeBlock(side, pNum, 0, 50, heading)
+		b.Lines[0].FontSize = 18 // larger than 12pt body font
+		return b
+	}
+
+	oldPage := makePage(1, []model.TextBlock{
+		makeHeadingBlock("old", 1, "1.1 Digital Forensics Methodology"),
+		makeBlock("old", 1, 1, 100, "Original concise overview text describing the initial laboratory scope.", "Second line of body prose.", "Third line of body prose."),
+	})
+	// Candidate 1 has completely different heading and slight generic word overlap.
+	unrelatedNew := makePage(1, []model.TextBlock{
+		makeHeadingBlock("new", 1, "1.1 Project Background"),
+		makeBlock("new", 1, 1, 100, "Completely fresh introduction describing the initial corporate context.", "Different second line.", "Different third line."),
+	})
+	// Candidate 2 has the matching renumbered heading ("2.1 Digital Forensics Methodology") and rewritten body.
+	rewrittenSameChapter := makePage(2, []model.TextBlock{
+		makeHeadingBlock("new", 2, "2.1 Digital Forensics Methodology"),
+		makeBlock("new", 2, 1, 100, "Rewritten thorough explanation detailing forensic acquisition procedures.", "Fresh second line here.", "Fresh third line here."),
+	})
+
+	pairs := alignPages([]model.Page{oldPage}, []model.Page{unrelatedNew, rewrittenSameChapter})
+	if len(pairs) != 2 || pairs[0].kind != SpreadPageAdded || pairs[1].kind != SpreadPaired {
+		t.Fatalf("expected heading boost to pair oldPage with rewrittenSameChapter (page 2), got %+v", pairs)
+	}
+}

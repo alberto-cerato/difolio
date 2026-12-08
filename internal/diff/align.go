@@ -4,6 +4,9 @@ package diff
 
 import (
 	"math"
+	"sort"
+	"strings"
+	"unicode"
 
 	"github.com/alberto-cerato/difolio/internal/model"
 )
@@ -117,25 +120,40 @@ func alignPages(oldPages, newPages []model.Page) []pagePair {
 }
 
 type pageSignature struct {
-	words      map[string]int
-	wordCount  int
-	assets     map[string]int
-	assetCount int
+	words        map[string]int
+	wordCount    int
+	headings     map[string]int
+	headingCount int
+	assets       map[string]int
+	assetCount   int
 }
 
 func buildPageSignature(p model.Page) pageSignature {
 	sig := pageSignature{
-		words:  make(map[string]int),
-		assets: make(map[string]int),
+		words:    make(map[string]int),
+		headings: make(map[string]int),
+		assets:   make(map[string]int),
 	}
+
+	medianFS := pageMedianFontSize(p)
+	headingThreshold := medianFS * 1.15
+
 	for _, b := range p.Blocks {
 		for _, ln := range b.Lines {
+			isHeading := medianFS > 0 && ln.FontSize >= headingThreshold
 			for _, w := range ln.Words {
 				if w.Normalized == "" {
 					continue
 				}
 				sig.words[w.Normalized]++
 				sig.wordCount++
+				if isHeading {
+					hw := normalizeHeadingWord(w.Normalized)
+					if hw != "" {
+						sig.headings[hw]++
+						sig.headingCount++
+					}
+				}
 			}
 		}
 	}
@@ -147,6 +165,39 @@ func buildPageSignature(p model.Page) pageSignature {
 		sig.assetCount++
 	}
 	return sig
+}
+
+func pageMedianFontSize(p model.Page) float64 {
+	var sizes []float64
+	for _, b := range p.Blocks {
+		for _, ln := range b.Lines {
+			if ln.FontSize > 0 {
+				sizes = append(sizes, ln.FontSize)
+			}
+		}
+	}
+	if len(sizes) == 0 {
+		return 0
+	}
+	sort.Float64s(sizes)
+	return sizes[len(sizes)/2]
+}
+
+// normalizeHeadingWord lowercases heading tokens and strips pure section numbers (e.g. "1.2")
+// so renumbered headings like "1.1 Digital Forensics" and "2.1 Digital Forensics" still match.
+func normalizeHeadingWord(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	hasLetter := false
+	for _, r := range s {
+		if unicode.IsLetter(r) {
+			hasLetter = true
+			break
+		}
+	}
+	if !hasLetter {
+		return ""
+	}
+	return s
 }
 
 func pageSimilarity(a, b pageSignature) float64 {
@@ -166,14 +217,24 @@ func pageSimilarity(a, b pageSignature) float64 {
 		assetSim = multisetDice(a.assets, a.assetCount, b.assets, b.assetCount)
 	}
 
+	var base float64
 	switch {
 	case (hasTextA || hasTextB) && (hasAssetA || hasAssetB):
-		return 0.75*textSim + 0.25*assetSim
+		base = 0.75*textSim + 0.25*assetSim
 	case hasTextA || hasTextB:
-		return textSim
+		base = textSim
 	default:
-		return assetSim
+		base = assetSim
 	}
+
+	// Mild heading boost: pages sharing larger-font chapter/section headings get a bounded
+	// bonus (+0.15 * headingDice) so partially rewritten chapters stay anchored by heading
+	// without overriding pages where the majority of body content genuinely moved elsewhere.
+	if a.headingCount > 0 && b.headingCount > 0 {
+		headingSim := multisetDice(a.headings, a.headingCount, b.headings, b.headingCount)
+		base = math.Min(1.0, base+0.15*headingSim)
+	}
+	return base
 }
 
 func multisetDice(a map[string]int, countA int, b map[string]int, countB int) float64 {
