@@ -52,7 +52,7 @@ func OpenContext(ctx context.Context, path string) (*pdfmodel.Context, os.FileIn
 		_ = f.Close()
 	}()
 
-	conf := pdfmodel.NewDefaultConfiguration()
+	conf := pdfmodel.NewStatelessConfiguration()
 	conf.ValidationMode = pdfmodel.ValidationRelaxed
 	conf.CheckFileNameExt = false
 

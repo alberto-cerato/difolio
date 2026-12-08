@@ -59,7 +59,7 @@ func runPipeline(t *testing.T, oldSpec, newSpec testpdf.DocumentSpec, pal palett
 	}
 
 	// Validate generated PDF structure via pdfcpu.
-	conf := pdfmodel.NewDefaultConfiguration()
+	conf := pdfmodel.NewStatelessConfiguration()
 	conf.ValidationMode = pdfmodel.ValidationRelaxed
 	if err := api.ValidateFile(ctx, outPath, conf, nil); err != nil {
 		t.Fatalf("generated PDF failed pdfcpu validation: %v", err)

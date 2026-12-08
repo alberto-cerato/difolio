@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,7 +25,7 @@ func fixedClock() time.Time {
 
 func validatePDF(t *testing.T, path string) *pdfmodel.Context {
 	t.Helper()
-	conf := pdfmodel.NewDefaultConfiguration()
+	conf := pdfmodel.NewStatelessConfiguration()
 	conf.ValidationMode = pdfmodel.ValidationRelaxed
 	if err := api.ValidateFile(context.Background(), path, conf, nil); err != nil {
 		t.Fatalf("pdfcpu ValidateFile(%s) failed: %v", path, err)
@@ -227,5 +229,61 @@ func TestEndToEnd_20PagePerformanceTarget(t *testing.T) {
 	pdfCtx := validatePDF(t, outPath)
 	if pdfCtx.PageCount != 21 {
 		t.Fatalf("PageCount = %d, want 21", pdfCtx.PageCount)
+	}
+}
+
+func TestEndToEnd_DoesNotTouchUserConfigDir(t *testing.T) {
+	// Regression test: pdfcpu's NewDefaultConfiguration() writes config.yml into
+	// the user's OS config directory, causing panics on concurrent Windows runs
+	// ("Access is denied") or read-only/unwritable config environments.
+	if os.Getenv("DIFOLIO_STATELESS_SUBPROCESS") == "1" {
+		dir := t.TempDir()
+		oldPath, err := testpdf.WriteFile(dir, "old.pdf", testpdf.DocumentSpec{
+			Pages: []testpdf.PageSpec{
+				{Width: 612, Height: 792, Texts: []testpdf.TextItem{{X: 72, Y: 100, FontSize: 12, Text: "Version one."}}},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		newPath, err := testpdf.WriteFile(dir, "new.pdf", testpdf.DocumentSpec{
+			Pages: []testpdf.PageSpec{
+				{Width: 612, Height: 792, Texts: []testpdf.TextItem{{X: 72, Y: 100, FontSize: 12, Text: "Version two."}}},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		outPath := filepath.Join(dir, "diff.pdf")
+		var stdout, stderr bytes.Buffer
+		code := cli.RunWithClock(context.Background(), []string{oldPath, newPath, "-o", outPath}, &stdout, &stderr, fixedClock)
+		if code != 0 {
+			t.Fatalf("RunWithClock failed with code %d: %s", code, stderr.String())
+		}
+		pdfCtx := validatePDF(t, outPath)
+		if pdfCtx.PageCount != 2 {
+			t.Fatalf("PageCount = %d, want 2", pdfCtx.PageCount)
+		}
+		return
+	}
+
+	// Point all OS user config directory roots to a regular file so any attempt
+	// by pdfcpu to create or update config.yml fails immediately.
+	dir := t.TempDir()
+	blockedPath := filepath.Join(dir, "blocked-config-root")
+	if err := os.WriteFile(blockedPath, []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestEndToEnd_DoesNotTouchUserConfigDir$")
+	cmd.Env = append(os.Environ(),
+		"DIFOLIO_STATELESS_SUBPROCESS=1",
+		"XDG_CONFIG_HOME="+blockedPath,
+		"HOME="+blockedPath,
+		"APPDATA="+blockedPath,
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("difolio accessed user config dir or failed in stateless subprocess: %v\n%s", err, string(out))
 	}
 }

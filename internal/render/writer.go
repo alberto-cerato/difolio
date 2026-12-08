@@ -59,7 +59,7 @@ func RenderPDF(
 		return fmt.Errorf("open new pdf for rendering: %w", err)
 	}
 
-	conf := pdfmodel.NewDefaultConfiguration()
+	conf := pdfmodel.NewStatelessConfiguration()
 	conf.ValidationMode = pdfmodel.ValidationRelaxed
 	outCtx, err := pdfcpu.CreateContextWithXRefTable(conf, &types.Dim{Width: 792, Height: 612})
 	if err != nil {
