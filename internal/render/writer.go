@@ -126,14 +126,16 @@ func RenderPDF(
 
 	kids := make(types.Array, 0, len(spreadRefs)+1)
 	if !opts.NoSummary {
-		summaryRef, err := buildSummaryCoverPage(
+		summaryRefs, err := buildSummaryCoverPages(
 			dst, pagesRef, fontRegRef, fontBoldRef, extGStates,
 			result, spreadRefs, coverW, coverH, pal, opts.ShowConnectors,
 		)
 		if err != nil {
-			return fmt.Errorf("build summary cover page: %w", err)
+			return fmt.Errorf("build summary cover pages: %w", err)
 		}
-		kids = append(kids, *summaryRef)
+		for _, ref := range summaryRefs {
+			kids = append(kids, *ref)
+		}
 	}
 	for _, ref := range spreadRefs {
 		kids = append(kids, *ref)

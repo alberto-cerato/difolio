@@ -12,10 +12,17 @@ import (
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 )
 
-// buildSummaryCoverPage creates Page 1 (Summary Cover Page) with metadata, Diff Scorecard,
-// and an Interactive Change Index containing clickable internal PDF link annotations jumping
-// directly to each changed comparison spread.
-func buildSummaryCoverPage(
+type changedSpreadRow struct {
+	spread diff.SpreadDiff
+	ref    *types.IndirectRef
+}
+
+// buildSummaryCoverPages creates the Summary Cover Page (Page 1) with metadata, Diff Scorecard,
+// Visual Legend, and an Interactive Change Index containing clickable internal PDF link annotations
+// jumping directly to each changed comparison spread. When the number of changed spreads exceeds
+// Page 1 capacity, additional continuation index pages are appended so every changed spread gets
+// a clickable link without truncation.
+func buildSummaryCoverPages(
 	dst *pdfmodel.XRefTable,
 	pagesRef *types.IndirectRef,
 	fontRegRef *types.IndirectRef,
@@ -26,33 +33,46 @@ func buildSummaryCoverPage(
 	coverW, coverH float64,
 	pal palette.Palette,
 	showConnectors bool,
-) (*types.IndirectRef, error) {
+) ([]*types.IndirectRef, error) {
 	if coverW <= 0 || coverH <= 0 {
 		coverW, coverH = 792, 612
 	}
 
-	var stream bytes.Buffer
-	margin := 48.0
+	const (
+		margin  = 48.0
+		rowH    = 20.0
+		footerH = 24.0
+	)
 	contentW := coverW - 2*margin
 
+	// Collect spreads that contain changes.
+	var changed []changedSpreadRow
+	for i, sp := range result.Spreads {
+		if sp.Summary.HasChanges() && i < len(spreadRefs) {
+			changed = append(changed, changedSpreadRow{spread: sp, ref: spreadRefs[i]})
+		}
+	}
+
+	var p1Stream bytes.Buffer
+
 	// Clean white background + subtle top accent stripe.
-	fmt.Fprintf(&stream, "q 1 1 1 rg 0 0 %.3f %.3f re f Q\n", coverW, coverH)
-	fmt.Fprintf(&stream, "q 0.12 0.16 0.22 rg 0 %.3f %.3f 6 re f Q\n", coverH-6, coverW)
+	fmt.Fprintf(&p1Stream, "q 1 1 1 rg 0 0 %.3f %.3f re f Q\n", coverW, coverH)
+	fmt.Fprintf(&p1Stream, "q 0.12 0.16 0.22 rg 0 %.3f %.3f 6 re f Q\n", coverH-6, coverW)
 
 	// Header title & subtitle.
 	cursorY := coverH - 54.0
-	fmt.Fprintf(&stream, "q BT /F2 24 Tf 0.10 0.14 0.20 rg 1 0 0 1 %.3f %.3f Tm (difolio) Tj ET Q\n", margin, cursorY)
-	fmt.Fprintf(&stream, "q BT /F1 11 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Semantic Side-by-Side PDF Comparison Report) Tj ET Q\n", margin+96, cursorY+4)
+	fmt.Fprintf(&p1Stream, "q BT /F2 24 Tf 0.10 0.14 0.20 rg 1 0 0 1 %.3f %.3f Tm (difolio) Tj ET Q\n", margin, cursorY)
+	fmt.Fprintf(&p1Stream, "q BT /F1 11 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Semantic Side-by-Side PDF Comparison Report) Tj ET Q\n", margin+96, cursorY+4)
 
 	ts := result.GeneratedAt.UTC().Format(time.RFC3339)
-	fmt.Fprintf(&stream, "q BT /F1 9.5 Tf 0.45 0.50 0.56 rg 1 0 0 1 %.3f %.3f Tm (Generated: %s  |  Palette: %s) Tj ET Q\n",
+	fmt.Fprintf(&p1Stream, "q BT /F1 9.5 Tf 0.45 0.50 0.56 rg 1 0 0 1 %.3f %.3f Tm (Generated: %s  |  Palette: %s) Tj ET Q\n",
 		margin, cursorY-18, escapePDFText(ts), escapePDFText(pal.Name))
 
 	// Metadata box.
 	cursorY -= 34.0
 	metaH := 62.0
 	metaBot := cursorY - metaH
-	fmt.Fprintf(&stream, "q 0.96 0.97 0.98 rg %.3f %.3f %.3f %.3f re f 0.6 w 0.84 0.87 0.90 RG %.3f %.3f %.3f %.3f re S Q\n",
+	fmt.Fprintf(&p1Stream, "q 0.96 0.97 0.98 rg %.3f %.3f %.3f %.3f re f 0.6 w 0.84 0.87 0.90 RG %.3f %.3f %.3f %.3f re S Q\n",
 		margin, metaBot, contentW, metaH, margin, metaBot, contentW, metaH)
 
 	oldLine := fmt.Sprintf("OLD (Left):   %s   (%s, %d pages)",
@@ -60,14 +80,14 @@ func buildSummaryCoverPage(
 	newLine := fmt.Sprintf("NEW (Right):  %s   (%s, %d pages)",
 		result.NewMeta.FileName, formatFileSize(result.NewMeta.FileSize), result.NewMeta.PageCount)
 
-	fmt.Fprintf(&stream, "q BT /F1 10.5 Tf 0.15 0.19 0.24 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
+	fmt.Fprintf(&p1Stream, "q BT /F1 10.5 Tf 0.15 0.19 0.24 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
 		margin+14, cursorY-24, escapePDFText(oldLine))
-	fmt.Fprintf(&stream, "q BT /F1 10.5 Tf 0.15 0.19 0.24 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
+	fmt.Fprintf(&p1Stream, "q BT /F1 10.5 Tf 0.15 0.19 0.24 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
 		margin+14, cursorY-44, escapePDFText(newLine))
 
 	// Diff Scorecard (4 metric cards).
 	cursorY = metaBot - 26.0
-	fmt.Fprintf(&stream, "q BT /F2 12 Tf 0.12 0.16 0.22 rg 1 0 0 1 %.3f %.3f Tm (Diff Scorecard) Tj ET Q\n", margin, cursorY)
+	fmt.Fprintf(&p1Stream, "q BT /F2 12 Tf 0.12 0.16 0.22 rg 1 0 0 1 %.3f %.3f Tm (Diff Scorecard) Tj ET Q\n", margin, cursorY)
 
 	cursorY -= 12.0
 	cardGap := 12.0
@@ -88,110 +108,227 @@ func buildSummaryCoverPage(
 
 	for i, c := range cards {
 		cx := margin + float64(i)*(cardW+cardGap)
-		fmt.Fprintf(&stream, "q 0.98 0.99 1.00 rg %.3f %.3f %.3f %.3f re f 0.6 w 0.85 0.88 0.91 RG %.3f %.3f %.3f %.3f re S ",
+		fmt.Fprintf(&p1Stream, "q 0.98 0.99 1.00 rg %.3f %.3f %.3f %.3f re f 0.6 w 0.85 0.88 0.91 RG %.3f %.3f %.3f %.3f re S ",
 			cx, cardBot, cardW, cardH, cx, cardBot, cardW, cardH)
-		fmt.Fprintf(wOr(&stream), "%.4f %.4f %.4f rg %.3f %.3f 4 %.3f re f ",
+		fmt.Fprintf(&p1Stream, "%.4f %.4f %.4f rg %.3f %.3f 4 %.3f re f ",
 			c.col.R, c.col.G, c.col.B, cx, cardBot, cardH)
-		fmt.Fprintf(&stream, "BT /F2 20 Tf %.4f %.4f %.4f rg 1 0 0 1 %.3f %.3f Tm (%d) Tj ET ",
+		fmt.Fprintf(&p1Stream, "BT /F2 20 Tf %.4f %.4f %.4f rg 1 0 0 1 %.3f %.3f Tm (%d) Tj ET ",
 			c.col.R, c.col.G, c.col.B, cx+14, cardBot+24, c.count)
-		fmt.Fprintf(&stream, "BT /F1 9 Tf 0.35 0.40 0.46 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
+		fmt.Fprintf(&p1Stream, "BT /F1 9 Tf 0.35 0.40 0.46 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
 			cx+14, cardBot+9, escapePDFText(c.label))
 	}
 
 	// Compact Visual Legend strip explaining highlights, margin bars, asset boxes, and gutter connectors.
 	cursorY = cardBot - 22.0
-	fmt.Fprintf(&stream, "q BT /F2 11 Tf 0.12 0.16 0.22 rg 1 0 0 1 %.3f %.3f Tm (Visual Legend) Tj ET Q\n", margin, cursorY)
+	fmt.Fprintf(&p1Stream, "q BT /F2 11 Tf 0.12 0.16 0.22 rg 1 0 0 1 %.3f %.3f Tm (Visual Legend) Tj ET Q\n", margin, cursorY)
 	cursorY -= 8.0
 	legendH := 44.0
 	legendBot := cursorY - legendH
-	fmt.Fprintf(&stream, "q 0.98 0.985 0.99 rg %.3f %.3f %.3f %.3f re f 0.6 w 0.85 0.88 0.91 RG %.3f %.3f %.3f %.3f re S Q\n",
+	fmt.Fprintf(&p1Stream, "q 0.98 0.985 0.99 rg %.3f %.3f %.3f %.3f re f 0.6 w 0.85 0.88 0.91 RG %.3f %.3f %.3f %.3f re S Q\n",
 		margin, legendBot, contentW, legendH, margin, legendBot, contentW, legendH)
-	drawSummaryLegend(&stream, margin+10.0, legendBot, contentW-20.0, legendH, pal, showConnectors)
+	drawSummaryLegend(&p1Stream, margin+10.0, legendBot, contentW-20.0, legendH, pal, showConnectors)
 
 	// Interactive Change Index section.
 	cursorY = legendBot - 24.0
-	fmt.Fprintf(&stream, "q BT /F2 12 Tf 0.12 0.16 0.22 rg 1 0 0 1 %.3f %.3f Tm (Interactive Change Index) Tj ET Q\n", margin, cursorY)
-
-	var annotRefs types.Array
-
-	// Collect spreads that contain changes.
-	type changedRow struct {
-		spread diff.SpreadDiff
-		ref    *types.IndirectRef
-	}
-	var changed []changedRow
-	for i, sp := range result.Spreads {
-		if sp.Summary.HasChanges() && i < len(spreadRefs) {
-			changed = append(changed, changedRow{spread: sp, ref: spreadRefs[i]})
-		}
-	}
-
 	if len(changed) == 0 {
+		fmt.Fprintf(&p1Stream, "q BT /F2 12 Tf 0.12 0.16 0.22 rg 1 0 0 1 %.3f %.3f Tm (Interactive Change Index) Tj ET Q\n", margin, cursorY)
 		cursorY -= 26.0
-		fmt.Fprintf(&stream, "q BT /F1 11 Tf 0.20 0.45 0.28 rg 1 0 0 1 %.3f %.3f Tm (0 changes found - documents are semantically identical.) Tj ET Q\n",
+		fmt.Fprintf(&p1Stream, "q BT /F1 11 Tf 0.20 0.45 0.28 rg 1 0 0 1 %.3f %.3f Tm (0 changes found - documents are semantically identical.) Tj ET Q\n",
 			margin, cursorY)
-	} else {
-		// Table header.
-		cursorY -= 18.0
-		rowH := 20.0
-		fmt.Fprintf(&stream, "q 0.93 0.95 0.97 rg %.3f %.3f %.3f %.3f re f ", margin, cursorY-rowH+5, contentW, rowH)
-		fmt.Fprintf(&stream, "BT /F2 9.5 Tf 0.20 0.25 0.31 rg 1 0 0 1 %.3f %.3f Tm (Spread / Pages) Tj ET ", margin+8, cursorY-9)
-		fmt.Fprintf(&stream, "BT /F2 9.5 Tf 0.20 0.25 0.31 rg 1 0 0 1 %.3f %.3f Tm (Status / Summary) Tj ET ", margin+200, cursorY-9)
-		fmt.Fprintf(&stream, "BT /F2 9.5 Tf 0.20 0.25 0.31 rg 1 0 0 1 %.3f %.3f Tm (Action) Tj ET Q\n", margin+contentW-90, cursorY-9)
+		p1Ref, err := registerSummaryPage(dst, pagesRef, fontRegRef, fontBoldRef, extGStates, p1Stream.Bytes(), nil, coverW, coverH)
+		if err != nil {
+			return nil, err
+		}
+		return []*types.IndirectRef{p1Ref}, nil
+	}
+
+	tableHeaderY := cursorY - 18.0
+	firstRowY := tableHeaderY - rowH
+	singlePageCapacity := maxInt(1, int(math.Floor((firstRowY-margin)/rowH)))
+
+	// Single-page fast path: all changed spreads fit cleanly on Page 1.
+	if len(changed) <= singlePageCapacity {
+		fmt.Fprintf(&p1Stream, "q BT /F2 12 Tf 0.12 0.16 0.22 rg 1 0 0 1 %.3f %.3f Tm (Interactive Change Index) Tj ET Q\n", margin, cursorY)
+		writeSummaryTableHeader(&p1Stream, margin, contentW, tableHeaderY, rowH)
+		annots, err := writeSummaryTableRows(dst, &p1Stream, changed, margin, contentW, firstRowY, rowH)
+		if err != nil {
+			return nil, err
+		}
+		p1Ref, err := registerSummaryPage(dst, pagesRef, fontRegRef, fontBoldRef, extGStates, p1Stream.Bytes(), annots, coverW, coverH)
+		if err != nil {
+			return nil, err
+		}
+		return []*types.IndirectRef{p1Ref}, nil
+	}
+
+	// Paginated path: split changed spreads across Page 1 + continuation index pages.
+	page1Capacity := maxInt(1, int(math.Floor((firstRowY-(margin+footerH))/rowH)))
+	contTableHeaderY := coverH - 80.0
+	contFirstRowY := contTableHeaderY - rowH
+	contPageCapacity := maxInt(1, int(math.Floor((contFirstRowY-(margin+footerH))/rowH)))
+
+	chunks := paginateChangedRows(changed, page1Capacity, contPageCapacity)
+	totalPages := len(chunks)
+
+	// Render Summary Page 1.
+	p1Heading := fmt.Sprintf("Interactive Change Index  (%d changed spreads - Page 1 of %d)", len(changed), totalPages)
+	fmt.Fprintf(&p1Stream, "q BT /F2 12 Tf 0.12 0.16 0.22 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
+		margin, cursorY, escapePDFText(p1Heading))
+	writeSummaryTableHeader(&p1Stream, margin, contentW, tableHeaderY, rowH)
+	p1Annots, err := writeSummaryTableRows(dst, &p1Stream, chunks[0], margin, contentW, firstRowY, rowH)
+	if err != nil {
+		return nil, err
+	}
+	writeSummaryFooter(&p1Stream, margin, contentW, margin+4.0, 1, len(chunks[0]), len(changed), 1, totalPages)
+
+	p1Ref, err := registerSummaryPage(dst, pagesRef, fontRegRef, fontBoldRef, extGStates, p1Stream.Bytes(), p1Annots, coverW, coverH)
+	if err != nil {
+		return nil, err
+	}
+
+	summaryRefs := make([]*types.IndirectRef, 0, totalPages)
+	summaryRefs = append(summaryRefs, p1Ref)
+
+	// Render Continuation Summary Pages (Page 2..totalPages).
+	rowOffset := len(chunks[0])
+	for pageIdx := 1; pageIdx < totalPages; pageIdx++ {
+		chunk := chunks[pageIdx]
+		pageNum := pageIdx + 1
+
+		var contStream bytes.Buffer
+		fmt.Fprintf(&contStream, "q 1 1 1 rg 0 0 %.3f %.3f re f Q\n", coverW, coverH)
+		fmt.Fprintf(&contStream, "q 0.12 0.16 0.22 rg 0 %.3f %.3f 6 re f Q\n", coverH-6, coverW)
+
+		// Compact continuation header.
+		hdrY := coverH - 46.0
+		fmt.Fprintf(&contStream, "q BT /F2 16 Tf 0.10 0.14 0.20 rg 1 0 0 1 %.3f %.3f Tm (difolio) Tj ET Q\n", margin, hdrY)
+		contTitle := fmt.Sprintf("Interactive Change Index (continued - Page %d of %d)", pageNum, totalPages)
+		fmt.Fprintf(&contStream, "q BT /F2 11 Tf 0.25 0.30 0.36 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
+			margin+72, hdrY+2, escapePDFText(contTitle))
+		fmt.Fprintf(&contStream, "q 0.6 w 0.84 0.87 0.90 RG %.3f %.3f m %.3f %.3f l S Q\n",
+			margin, coverH-62.0, margin+contentW, coverH-62.0)
+
+		writeSummaryTableHeader(&contStream, margin, contentW, contTableHeaderY, rowH)
+		annots, err := writeSummaryTableRows(dst, &contStream, chunk, margin, contentW, contFirstRowY, rowH)
+		if err != nil {
+			return nil, err
+		}
+		writeSummaryFooter(&contStream, margin, contentW, margin+4.0, rowOffset+1, rowOffset+len(chunk), len(changed), pageNum, totalPages)
+		rowOffset += len(chunk)
+
+		ref, err := registerSummaryPage(dst, pagesRef, fontRegRef, fontBoldRef, extGStates, contStream.Bytes(), annots, coverW, coverH)
+		if err != nil {
+			return nil, err
+		}
+		summaryRefs = append(summaryRefs, ref)
+	}
+
+	return summaryRefs, nil
+}
+
+func paginateChangedRows(rows []changedSpreadRow, firstCap, contCap int) [][]changedSpreadRow {
+	if firstCap < 1 {
+		firstCap = 1
+	}
+	if contCap < 1 {
+		contCap = 1
+	}
+	if len(rows) <= firstCap {
+		return [][]changedSpreadRow{rows}
+	}
+	chunks := [][]changedSpreadRow{rows[:firstCap]}
+	for i := firstCap; i < len(rows); i += contCap {
+		end := i + contCap
+		if end > len(rows) {
+			end = len(rows)
+		}
+		chunks = append(chunks, rows[i:end])
+	}
+	return chunks
+}
+
+func writeSummaryTableHeader(stream *bytes.Buffer, margin, contentW, topY, rowH float64) {
+	fmt.Fprintf(stream, "q 0.93 0.95 0.97 rg %.3f %.3f %.3f %.3f re f ", margin, topY-rowH+5, contentW, rowH)
+	fmt.Fprintf(stream, "BT /F2 9.5 Tf 0.20 0.25 0.31 rg 1 0 0 1 %.3f %.3f Tm (Spread / Pages) Tj ET ", margin+8, topY-9)
+	fmt.Fprintf(stream, "BT /F2 9.5 Tf 0.20 0.25 0.31 rg 1 0 0 1 %.3f %.3f Tm (Status / Summary) Tj ET ", margin+200, topY-9)
+	fmt.Fprintf(stream, "BT /F2 9.5 Tf 0.20 0.25 0.31 rg 1 0 0 1 %.3f %.3f Tm (Action) Tj ET Q\n", margin+contentW-90, topY-9)
+}
+
+func writeSummaryTableRows(
+	dst *pdfmodel.XRefTable,
+	stream *bytes.Buffer,
+	rows []changedSpreadRow,
+	margin, contentW, startY, rowH float64,
+) (types.Array, error) {
+	annotRefs := make(types.Array, 0, len(rows))
+	cursorY := startY
+	for idx, item := range rows {
+		rowBot := cursorY - rowH + 5
+		if idx%2 == 1 {
+			fmt.Fprintf(stream, "q 0.98 0.985 0.99 rg %.3f %.3f %.3f %.3f re f Q\n", margin, rowBot, contentW, rowH)
+		}
+		fmt.Fprintf(stream, "q 0.4 w 0.88 0.90 0.92 RG %.3f %.3f m %.3f %.3f l S Q\n",
+			margin, rowBot, margin+contentW, rowBot)
+
+		spreadLabel := formatSpreadLabel(item.spread.Summary)
+		summaryDesc := formatSummaryLine(item.spread.Summary)
+
+		fmt.Fprintf(stream, "q BT /F2 9.5 Tf 0.04 0.35 0.65 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET ",
+			margin+8, cursorY-9, escapePDFText(spreadLabel))
+		fmt.Fprintf(stream, "BT /F1 9.5 Tf 0.20 0.24 0.29 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET ",
+			margin+200, cursorY-9, escapePDFText(summaryDesc))
+		fmt.Fprintf(stream, "BT /F2 9 Tf 0.04 0.35 0.65 rg 1 0 0 1 %.3f %.3f Tm (Jump to spread ->) Tj ET Q\n",
+			margin+contentW-90, cursorY-9)
+
+		// Clickable internal PDF Link annotation jumping directly to the spread page object.
+		linkDict := types.Dict{
+			"Type":    types.Name("Annot"),
+			"Subtype": types.Name("Link"),
+			"Rect":    types.Array{types.Float(margin), types.Float(rowBot), types.Float(margin + contentW), types.Float(rowBot + rowH)},
+			"Border":  types.Array{types.Integer(0), types.Integer(0), types.Integer(0)},
+			"Dest":    types.Array{*item.ref, types.Name("Fit")},
+		}
+		linkRef, err := dst.IndRefForNewObject(linkDict)
+		if err != nil {
+			return nil, fmt.Errorf("register summary link annotation: %w", err)
+		}
+		annotRefs = append(annotRefs, *linkRef)
 
 		cursorY -= rowH
-		maxRows := int(math.Floor((cursorY - margin) / rowH))
-		if maxRows < 1 {
-			maxRows = 1
-		}
-		if len(changed) > maxRows && maxRows > 1 {
-			maxRows--
-		}
-
-		for idx, item := range changed {
-			if idx >= maxRows {
-				rem := len(changed) - maxRows
-				fmt.Fprintf(&stream, "q BT /F1 9 Tf 0.45 0.50 0.56 rg 1 0 0 1 %.3f %.3f Tm (... and %d more changed spreads) Tj ET Q\n",
-					margin+8, cursorY-9, rem)
-				break
-			}
-
-			rowBot := cursorY - rowH + 5
-			if idx%2 == 1 {
-				fmt.Fprintf(&stream, "q 0.98 0.985 0.99 rg %.3f %.3f %.3f %.3f re f Q\n", margin, rowBot, contentW, rowH)
-			}
-			fmt.Fprintf(&stream, "q 0.4 w 0.88 0.90 0.92 RG %.3f %.3f m %.3f %.3f l S Q\n",
-				margin, rowBot, margin+contentW, rowBot)
-
-			spreadLabel := formatSpreadLabel(item.spread.Summary)
-			summaryDesc := formatSummaryLine(item.spread.Summary)
-
-			fmt.Fprintf(&stream, "q BT /F2 9.5 Tf 0.04 0.35 0.65 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET ",
-				margin+8, cursorY-9, escapePDFText(spreadLabel))
-			fmt.Fprintf(&stream, "BT /F1 9.5 Tf 0.20 0.24 0.29 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET ",
-				margin+200, cursorY-9, escapePDFText(summaryDesc))
-			fmt.Fprintf(&stream, "BT /F2 9 Tf 0.04 0.35 0.65 rg 1 0 0 1 %.3f %.3f Tm (Jump to spread ->) Tj ET Q\n",
-				margin+contentW-90, cursorY-9)
-
-			// Clickable internal PDF Link annotation jumping directly to the spread page object.
-			linkDict := types.Dict{
-				"Type":    types.Name("Annot"),
-				"Subtype": types.Name("Link"),
-				"Rect":    types.Array{types.Float(margin), types.Float(rowBot), types.Float(margin + contentW), types.Float(rowBot + rowH)},
-				"Border":  types.Array{types.Integer(0), types.Integer(0), types.Integer(0)},
-				"Dest":    types.Array{*item.ref, types.Name("Fit")},
-			}
-			linkRef, err := dst.IndRefForNewObject(linkDict)
-			if err != nil {
-				return nil, fmt.Errorf("register summary link annotation: %w", err)
-			}
-			annotRefs = append(annotRefs, *linkRef)
-
-			cursorY -= rowH
-		}
 	}
+	return annotRefs, nil
+}
 
-	contentSD, err := dst.NewStreamDictForBuf(stream.Bytes())
+func writeSummaryFooter(stream *bytes.Buffer, margin, contentW, footerY float64, startIdx, endIdx, totalChanged, pageNum, totalPages int) {
+	fmt.Fprintf(stream, "q 0.5 w 0.84 0.87 0.90 RG %.3f %.3f m %.3f %.3f l S Q\n",
+		margin, footerY+12.0, margin+contentW, footerY+12.0)
+
+	leftText := fmt.Sprintf("Showing %d-%d of %d changed spreads", startIdx, endIdx, totalChanged)
+	fmt.Fprintf(stream, "q BT /F1 8.5 Tf 0.42 0.47 0.53 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
+		margin, footerY, escapePDFText(leftText))
+
+	rightText := fmt.Sprintf("Summary Page %d of %d", pageNum, totalPages)
+	if pageNum < totalPages {
+		rightText += "  |  Continued on next page ->"
+	}
+	// Right-align conservatively using Helvetica 8.5pt average width (~4.4pt/char).
+	rightX := margin + contentW - float64(len(rightText))*4.4
+	if rightX < margin+220 {
+		rightX = margin + 220
+	}
+	fmt.Fprintf(stream, "q BT /F1 8.5 Tf 0.42 0.47 0.53 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
+		rightX, footerY, escapePDFText(rightText))
+}
+
+func registerSummaryPage(
+	dst *pdfmodel.XRefTable,
+	pagesRef, fontRegRef, fontBoldRef *types.IndirectRef,
+	extGStates map[string]*types.IndirectRef,
+	streamBytes []byte,
+	annotRefs types.Array,
+	coverW, coverH float64,
+) (*types.IndirectRef, error) {
+	contentSD, err := dst.NewStreamDictForBuf(streamBytes)
 	if err != nil {
 		return nil, fmt.Errorf("create summary content stream: %w", err)
 	}
@@ -230,6 +367,13 @@ func buildSummaryCoverPage(
 		return nil, fmt.Errorf("register summary cover page: %w", err)
 	}
 	return pageRef, nil
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 func drawSummaryLegend(w *bytes.Buffer, x, y, width, height float64, pal palette.Palette, showConnectors bool) {
@@ -299,10 +443,6 @@ func drawSummaryLegend(w *bytes.Buffer, x, y, width, height float64, pal palette
 		fmt.Fprintf(w, "q BT /F2 9 Tf 0.14 0.18 0.24 rg 1 0 0 1 %.3f %.3f Tm (Connector) Tj ET ", c4+swW+8, titleY)
 		fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Links blocks across gutter) Tj ET Q\n", c4, subY)
 	}
-}
-
-func wOr(b *bytes.Buffer) *bytes.Buffer {
-	return b
 }
 
 func formatSpreadLabel(s diff.PageChangeSummary) string {

@@ -3,6 +3,7 @@ package render
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image/color"
 	"io"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/alberto-cerato/difolio/internal/testpdf"
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	pdfmodel "github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 )
 
 func fixedNow() time.Time {
@@ -399,5 +401,179 @@ func TestRenderPDF_VectorDiagramLabelsDoNotGetTextHighlights(t *testing.T) {
 	_, editedRes := runPipeline(t, oldSpec, editedSpec, palette.Default(), Options{NoSummary: true})
 	if len(editedRes.Spreads[0].AssetChanges) != 1 || editedRes.Spreads[0].AssetChanges[0].Badge != "IMG CHANGED" {
 		t.Fatalf("editing an interior diagram label should trigger IMG CHANGED, got %+v", editedRes.Spreads[0].AssetChanges)
+	}
+}
+
+func TestPaginateChangedRows(t *testing.T) {
+	makeRows := func(n int) []changedSpreadRow {
+		rows := make([]changedSpreadRow, n)
+		for i := range rows {
+			rows[i] = changedSpreadRow{spread: diff.SpreadDiff{SpreadIndex: i + 1}}
+		}
+		return rows
+	}
+
+	cases := []struct {
+		name      string
+		total     int
+		firstCap  int
+		contCap   int
+		wantSizes []int
+	}{
+		{name: "fits on page 1", total: 5, firstCap: 10, contCap: 20, wantSizes: []int{5}},
+		{name: "exact fit on page 1", total: 10, firstCap: 10, contCap: 20, wantSizes: []int{10}},
+		{name: "spills by 1 onto page 2", total: 11, firstCap: 10, contCap: 20, wantSizes: []int{10, 1}},
+		{name: "spans 3 pages", total: 55, firstCap: 18, contCap: 25, wantSizes: []int{18, 25, 12}},
+		{name: "guards non-positive capacities", total: 3, firstCap: 0, contCap: -2, wantSizes: []int{1, 1, 1}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			chunks := paginateChangedRows(makeRows(tc.total), tc.firstCap, tc.contCap)
+			if len(chunks) != len(tc.wantSizes) {
+				t.Fatalf("got %d chunks, want %d", len(chunks), len(tc.wantSizes))
+			}
+			seen := 0
+			for i, ch := range chunks {
+				if len(ch) != tc.wantSizes[i] {
+					t.Errorf("chunk %d len = %d, want %d", i, len(ch), tc.wantSizes[i])
+				}
+				for _, r := range ch {
+					seen++
+					if r.spread.SpreadIndex != seen {
+						t.Errorf("row order mismatch: got SpreadIndex %d, want %d", r.spread.SpreadIndex, seen)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestRenderPDF_SummaryCoverPagination(t *testing.T) {
+	const totalSpreads = 55
+	oldPages := make([]testpdf.PageSpec, totalSpreads)
+	newPages := make([]testpdf.PageSpec, totalSpreads)
+	for i := 0; i < totalSpreads; i++ {
+		p := i + 1
+		oldPages[i] = testpdf.PageSpec{
+			Width:  612,
+			Height: 792,
+			Texts:  []testpdf.TextItem{{X: 72, Y: 100, FontSize: 12, Text: fmt.Sprintf("Chapter %d original specification statement with baseline value %d.", p, p)}},
+		}
+		newPages[i] = testpdf.PageSpec{
+			Width:  612,
+			Height: 792,
+			Texts:  []testpdf.TextItem{{X: 72, Y: 100, FontSize: 12, Text: fmt.Sprintf("Chapter %d revised specification statement with updated value %d.", p, p+100)}},
+		}
+	}
+
+	outPath, _ := runPipeline(t, testpdf.DocumentSpec{Pages: oldPages}, testpdf.DocumentSpec{Pages: newPages}, palette.Default(), Options{})
+	pdfCtx, _, err := extract.OpenContext(context.Background(), outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	summaryPages := pdfCtx.PageCount - totalSpreads
+	if summaryPages < 2 {
+		t.Fatalf("expected >= 2 summary cover pages for %d changed spreads, got %d (total PageCount=%d)", totalSpreads, summaryPages, pdfCtx.PageCount)
+	}
+
+	// Build expected object numbers for each spread page (spread 1..55).
+	wantSpreadObjNrs := make([]int, totalSpreads)
+	for i := 0; i < totalSpreads; i++ {
+		spreadPageNum := summaryPages + i + 1
+		_, ref, _, err := pdfCtx.PageDict(context.Background(), spreadPageNum, false)
+		if err != nil || ref == nil {
+			t.Fatalf("resolve spread page %d ref failed: %v", spreadPageNum, err)
+		}
+		wantSpreadObjNrs[i] = ref.ObjectNumber.Value()
+	}
+
+	// Inspect every summary page: collect all /Link annotations and verify headers/footers.
+	var gotDestObjNrs []int
+	for p := 1; p <= summaryPages; p++ {
+		pDict, _, _, err := pdfCtx.PageDict(context.Background(), p, true)
+		if err != nil {
+			t.Fatalf("PageDict(%d) failed: %v", p, err)
+		}
+		content, err := pdfCtx.XRefTable.PageContent(pDict, p)
+		if err != nil {
+			t.Fatalf("PageContent(%d) failed: %v", p, err)
+		}
+		body := string(content)
+
+		if strings.Contains(body, "more changed spreads") {
+			t.Fatalf("summary page %d should paginate instead of truncating changed spreads", p)
+		}
+		wantFooter := fmt.Sprintf("Summary Page %d of %d", p, summaryPages)
+		if !strings.Contains(body, wantFooter) {
+			t.Errorf("summary page %d missing footer %q", p, wantFooter)
+		}
+		if p == 1 {
+			if !strings.Contains(body, fmt.Sprintf("Page 1 of %d", summaryPages)) {
+				t.Errorf("summary page 1 missing paginated index heading")
+			}
+		} else {
+			wantCont := escapePDFText(fmt.Sprintf("Interactive Change Index (continued - Page %d of %d)", p, summaryPages))
+			if !strings.Contains(body, wantCont) {
+				t.Errorf("summary page %d missing continuation heading %q", p, wantCont)
+			}
+			if !strings.Contains(body, "Spread / Pages") {
+				t.Errorf("summary page %d missing repeated table header", p)
+			}
+		}
+		if p < summaryPages && !strings.Contains(body, "Continued on next page") {
+			t.Errorf("summary page %d missing continuation hint", p)
+		}
+		if p == summaryPages && strings.Contains(body, "Continued on next page") {
+			t.Errorf("final summary page %d should not display continuation hint", p)
+		}
+
+		annotsObj, ok := pDict.Find("Annots")
+		if !ok {
+			t.Fatalf("summary page %d missing /Annots", p)
+		}
+		annotsArr, err := pdfCtx.XRefTable.DereferenceArray(annotsObj)
+		if err != nil {
+			t.Fatalf("summary page %d deref /Annots failed: %v", p, err)
+		}
+		for idx, aObj := range annotsArr {
+			ad, err := pdfCtx.XRefTable.DereferenceDict(aObj)
+			if err != nil {
+				t.Fatalf("summary page %d annot %d deref failed: %v", p, idx, err)
+			}
+			destObj, ok := ad.Find("Dest")
+			if !ok {
+				t.Fatalf("summary page %d annot %d missing /Dest", p, idx)
+			}
+			destArr, err := pdfCtx.XRefTable.DereferenceArray(destObj)
+			if err != nil || len(destArr) < 1 {
+				t.Fatalf("summary page %d annot %d invalid /Dest: %v", p, idx, err)
+			}
+			ir, ok := destArr[0].(types.IndirectRef)
+			if !ok {
+				t.Fatalf("summary page %d annot %d /Dest[0] not IndirectRef: %T", p, idx, destArr[0])
+			}
+			gotDestObjNrs = append(gotDestObjNrs, ir.ObjectNumber.Value())
+		}
+	}
+
+	if len(gotDestObjNrs) != totalSpreads {
+		t.Fatalf("total clickable links across %d summary pages = %d, want %d", summaryPages, len(gotDestObjNrs), totalSpreads)
+	}
+	for i := 0; i < totalSpreads; i++ {
+		if gotDestObjNrs[i] != wantSpreadObjNrs[i] {
+			t.Fatalf("link %d target obj = %d, want spread %d obj %d", i+1, gotDestObjNrs[i], i+1, wantSpreadObjNrs[i])
+		}
+	}
+
+	// Confirm --no-summary still omits all summary pages.
+	noSumPath, _ := runPipeline(t, testpdf.DocumentSpec{Pages: oldPages}, testpdf.DocumentSpec{Pages: newPages}, palette.Default(), Options{NoSummary: true})
+	noSumCtx, _, err := extract.OpenContext(context.Background(), noSumPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if noSumCtx.PageCount != totalSpreads {
+		t.Fatalf("--no-summary PageCount = %d, want %d", noSumCtx.PageCount, totalSpreads)
 	}
 }
