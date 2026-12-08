@@ -275,6 +275,13 @@ func TestCompare_VisualAssetsAndConnectorsAndPageFilter(t *testing.T) {
 	if len(res.Spreads[0].Connectors) != 1 {
 		t.Fatalf("expected 1 gutter connector for IMG CHANGED, got %d", len(res.Spreads[0].Connectors))
 	}
+	conn := res.Spreads[0].Connectors[0]
+	if conn.LeftX <= box.Right() || conn.LeftX > box.Right()+10 {
+		t.Fatalf("connector LeftX = %v, want just past left asset right edge (%v)", conn.LeftX, box.Right())
+	}
+	if conn.RightX >= box.X || conn.RightX < box.X-10 {
+		t.Fatalf("connector RightX = %v, want just before right asset left edge (%v)", conn.RightX, box.X)
+	}
 
 	// Page filter selecting only spread 2 should yield 0 changes in scorecard.
 	filtered, err := Compare(oldDoc, newDoc, Options{PageRange: NewPageSet([]int{2}), Now: fixedTime})
@@ -318,5 +325,99 @@ func TestCompare_Scale200PagesPerformance(t *testing.T) {
 	}
 	if elapsed > 2*time.Second {
 		t.Fatalf("200-page Compare took %v, expected < 2s", elapsed)
+	}
+}
+
+func TestCompare_PageNumberDoesNotCreateFalseCrossSpreadAnchor(t *testing.T) {
+	// Reproduces the bug where a unique 1-digit page number ("3") on a newly inserted
+	// page exact-matched "3" on a later aligned spread, splitting 98%-identical paragraphs
+	// into separate hunks (full deletion + full addition instead of word-level modification).
+	oldDoc := model.Document{
+		Pages: []model.Page{
+			makePage(3, []model.TextBlock{
+				makeBlock("old", 3, 0, 60, "1 Introduzione"),
+				makeBlock("old", 3, 1, 140, "La Digital Forensics rappresenta evoluzione naturale della Computer Forensics [1] e formalizza metodi scientifici [2]."),
+				makeBlock("old", 3, 2, 740, "3"),
+			}),
+		},
+	}
+	newDoc := model.Document{
+		Pages: []model.Page{
+			makePage(3, []model.TextBlock{
+				makeBlock("new", 3, 0, 60, "1 Introduzione"),
+				makeBlock("new", 3, 1, 140, "Brand new motivation and project work objectives inserted on a new page."),
+				makeBlock("new", 3, 2, 740, "3"),
+			}),
+			makePage(6, []model.TextBlock{
+				makeBlock("new", 6, 0, 60, "2 Stato dell'arte"),
+				makeBlock("new", 6, 1, 140, "La Digital Forensics rappresenta evoluzione naturale della Computer Forensics [3] e formalizza metodi scientifici [4]."),
+				makeBlock("new", 6, 2, 740, "6"),
+			}),
+		},
+	}
+
+	res, err := Compare(oldDoc, newDoc, Options{Now: fixedTime})
+	if err != nil {
+		t.Fatalf("Compare failed: %v", err)
+	}
+	if len(res.Spreads) != 2 || res.Spreads[0].Kind != SpreadPageAdded || res.Spreads[1].Kind != SpreadPaired {
+		t.Fatalf("expected [PAGE ADDED, Paired], got %+v", res.Spreads)
+	}
+
+	paired := res.Spreads[1]
+	if len(paired.Modifications) != 1 {
+		t.Fatalf("expected 1 word-level modification on paired spread (only [1]->[3] and [2]->[4]), got mods=%d dels=%d adds=%d",
+			len(paired.Modifications), len(paired.Deletions), len(paired.Additions))
+	}
+	mod := paired.Modifications[0]
+	if len(mod.LeftMicroDeletions) != 2 || len(mod.RightMicroAdditions) != 2 {
+		t.Fatalf("expected 2 micro deletions and 2 micro additions, got left=%d right=%d",
+			len(mod.LeftMicroDeletions), len(mod.RightMicroAdditions))
+	}
+}
+
+func TestCompare_SameSpreadBlocksReconciledAcrossReorderedChapterAnchors(t *testing.T) {
+	// Old page 1 and new page 2 share high similarity so alignPages pairs them together
+	// (leaving new page 1 as PAGE ADDED), while movedBlock moves from old page 1 (bottom)
+	// up to new page 1 (an earlier spread) creating a cross-spread LCS anchor.
+	movedBlock := "This long methodology block originally sat on old page one and moved up onto the new page one."
+	oldDoc := model.Document{
+		Pages: []model.Page{
+			makePage(1, []model.TextBlock{
+				makeBlock("old", 1, 0, 100, "La Digital Forensics rappresenta evoluzione naturale della Computer Forensics [1] e formalizza metodi scientifici [2]."),
+				makeBlock("old", 1, 1, 220, movedBlock),
+				makeBlock("old", 1, 2, 340, "Additional shared body text keeping old page one aligned directly with new page two."),
+			}),
+		},
+	}
+	newDoc := model.Document{
+		Pages: []model.Page{
+			makePage(1, []model.TextBlock{
+				makeBlock("new", 1, 0, 100, "Brand new introduction paragraph added on page one of the updated document."),
+				makeBlock("new", 1, 1, 220, movedBlock),
+			}),
+			makePage(2, []model.TextBlock{
+				makeBlock("new", 2, 0, 100, "La Digital Forensics rappresenta evoluzione naturale della Computer Forensics [3] e formalizza metodi scientifici [4]."),
+				makeBlock("new", 2, 1, 220, "Additional shared body text keeping old page one aligned directly with new page two."),
+			}),
+		},
+	}
+
+	res, err := Compare(oldDoc, newDoc, Options{Now: fixedTime})
+	if err != nil {
+		t.Fatalf("Compare failed: %v", err)
+	}
+
+	foundMod := false
+	for _, sp := range res.Spreads {
+		if sp.Kind == SpreadPaired && len(sp.Modifications) == 1 {
+			m := sp.Modifications[0]
+			if len(m.LeftMicroDeletions) == 2 && len(m.RightMicroAdditions) == 2 {
+				foundMod = true
+			}
+		}
+	}
+	if !foundMod {
+		t.Fatalf("expected same-spread paragraph to be reconciled as a 2-word Modification, got spreads: %+v", res.Spreads)
 	}
 }

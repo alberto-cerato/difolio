@@ -3,6 +3,7 @@ package diff
 import (
 	"math"
 	"sort"
+	"unicode"
 
 	"github.com/alberto-cerato/difolio/internal/model"
 )
@@ -94,11 +95,12 @@ func diffTextDocumentWide(spreads []SpreadDiff, shiftThreshold float64) {
 	sentinel := append(anchors, blockMatch{oldIdx: len(oldFlat), newIdx: len(newFlat)})
 	prevOld, prevNew := 0, 0
 
-	type pendingDeletion struct {
+	type pendingBlock struct {
 		spreadIdx int
 		block     model.TextBlock
 	}
-	var pendingDeletions []pendingDeletion
+	var pendingDeletions []pendingBlock
+	var pendingAdditions []pendingBlock
 
 	for _, anc := range sentinel {
 		oldStart, oldEnd := prevOld, anc.oldIdx
@@ -144,40 +146,106 @@ func diffTextDocumentWide(spreads []SpreadDiff, shiftThreshold float64) {
 			}
 		}
 
-		// Unpaired old blocks become Deletions.
+		// Collect unpaired old/new blocks for Stage 2.5 same-spread reconciliation.
 		for i, ob := range hunkOld {
 			if pairedOld[i] {
 				continue
 			}
-			pendingDeletions = append(pendingDeletions, pendingDeletion{
+			pendingDeletions = append(pendingDeletions, pendingBlock{
 				spreadIdx: ob.spreadIdx,
 				block:     ob.block,
 			})
 		}
-
-		// Unpaired new blocks become Additions.
 		for j, nb := range hunkNew {
 			if pairedNew[j] {
 				continue
 			}
-			boxes := blockLineBoxes(nb.block)
-			if len(boxes) == 0 {
-				continue
-			}
-			spreads[nb.spreadIdx].Additions = append(spreads[nb.spreadIdx].Additions, RegionAnnotation{
-				Boxes:      boxes,
-				MarginSpan: model.YRange{MinY: nb.block.BBox.Y, MaxY: nb.block.BBox.Bottom()},
+			pendingAdditions = append(pendingAdditions, pendingBlock{
+				spreadIdx: nb.spreadIdx,
+				block:     nb.block,
 			})
 		}
 	}
 
-	// Stage 3: Emit Deletions with interpolated right-page target hairline Y coordinates.
+	// Stage 2.5: Same-spread reconciliation pass.
+	// If cross-chapter reorders split an aligned spread across monotonic LCS hunks,
+	// reconcile remaining unpaired old/new blocks sitting side-by-side on the same spread.
+	delBySpread := make(map[int][]int)
+	for idx, d := range pendingDeletions {
+		delBySpread[d.spreadIdx] = append(delBySpread[d.spreadIdx], idx)
+	}
+	addBySpread := make(map[int][]int)
+	for idx, a := range pendingAdditions {
+		addBySpread[a.spreadIdx] = append(addBySpread[a.spreadIdx], idx)
+	}
+	reconciledDel := make([]bool, len(pendingDeletions))
+	reconciledAdd := make([]bool, len(pendingAdditions))
+
+	for sIdx := range spreads {
+		if spreads[sIdx].Kind != SpreadPaired {
+			continue
+		}
+		dIdxs := delBySpread[sIdx]
+		aIdxs := addBySpread[sIdx]
+		if len(dIdxs) == 0 || len(aIdxs) == 0 {
+			continue
+		}
+		subOld := make([]flatBlock, len(dIdxs))
+		for i, di := range dIdxs {
+			subOld[i] = flatBlock{block: pendingDeletions[di].block, spreadIdx: sIdx}
+		}
+		subNew := make([]flatBlock, len(aIdxs))
+		for j, ai := range aIdxs {
+			subNew[j] = flatBlock{block: pendingAdditions[ai].block, spreadIdx: sIdx}
+		}
+		_, _, pairs := pairSimilarBlocks(subOld, subNew)
+		for _, mp := range pairs {
+			di := dIdxs[mp.oldIdx]
+			ai := aIdxs[mp.newIdx]
+			reconciledDel[di] = true
+			reconciledAdd[ai] = true
+			ob := pendingDeletions[di].block
+			nb := pendingAdditions[ai].block
+			spreadAnchors[sIdx] = append(spreadAnchors[sIdx], yAnchor{
+				oldY: ob.BBox.Center().Y,
+				newY: nb.BBox.Center().Y,
+			})
+			if ob.NormalizedHash == nb.NormalizedHash {
+				if ob.BBox.DistanceTo(nb.BBox) > shiftThreshold {
+					spreads[sIdx].Shifts = append(spreads[sIdx].Shifts, ShiftAnnotation{
+						Side: SideRight,
+						BBox: nb.BBox,
+					})
+				}
+				continue
+			}
+			spreads[sIdx].Modifications = append(spreads[sIdx].Modifications, buildModification(ob, nb))
+		}
+	}
+
+	// Stage 3: Emit remaining Additions and Deletions (with interpolated right-page target Y).
+	for idx, add := range pendingAdditions {
+		if reconciledAdd[idx] {
+			continue
+		}
+		boxes := blockLineBoxes(add.block)
+		if len(boxes) == 0 {
+			continue
+		}
+		spreads[add.spreadIdx].Additions = append(spreads[add.spreadIdx].Additions, RegionAnnotation{
+			Boxes:      boxes,
+			MarginSpan: model.YRange{MinY: add.block.BBox.Y, MaxY: add.block.BBox.Bottom()},
+		})
+	}
 	for sIdx := range spreadAnchors {
 		sort.Slice(spreadAnchors[sIdx], func(i, j int) bool {
 			return spreadAnchors[sIdx][i].oldY < spreadAnchors[sIdx][j].oldY
 		})
 	}
-	for _, del := range pendingDeletions {
+	for idx, del := range pendingDeletions {
+		if reconciledDel[idx] {
+			continue
+		}
 		sp := &spreads[del.spreadIdx]
 		boxes := blockLineBoxes(del.block)
 		if len(boxes) == 0 {
@@ -201,6 +269,33 @@ func lcsBlockMatches(oldFlat, newFlat []flatBlock) []blockMatch {
 	return patienceBlockLCS(oldFlat, newFlat, 0, len(oldFlat), 0, len(newFlat))
 }
 
+// isGlobalAnchorEligible reports whether a block has enough substantial prose content
+// to safely act as a cross-spread global LCS anchor. Short blocks (such as 1-digit page
+// numbers like "3", running headers, or brief titles) may only exact-match on the same
+// aligned spread so they never trap body paragraphs on different spreads in separate hunks.
+func isGlobalAnchorEligible(b model.TextBlock) bool {
+	words := b.Words()
+	if len(words) < 5 {
+		return false
+	}
+	for _, r := range b.Text {
+		if unicode.IsLetter(r) {
+			return true
+		}
+	}
+	return false
+}
+
+func blocksEqualForGlobalLCS(a, b flatBlock) bool {
+	if a.block.NormalizedHash != b.block.NormalizedHash {
+		return false
+	}
+	if a.spreadIdx == b.spreadIdx {
+		return true
+	}
+	return isGlobalAnchorEligible(a.block)
+}
+
 func patienceBlockLCS(oldFlat, newFlat []flatBlock, oLo, oHi, nLo, nHi int) []blockMatch {
 	if oLo >= oHi || nLo >= nHi {
 		return nil
@@ -208,13 +303,13 @@ func patienceBlockLCS(oldFlat, newFlat []flatBlock, oLo, oHi, nLo, nHi int) []bl
 
 	// Trim matching prefix and suffix blocks quickly.
 	var prefix []blockMatch
-	for oLo < oHi && nLo < nHi && oldFlat[oLo].block.NormalizedHash == newFlat[nLo].block.NormalizedHash {
+	for oLo < oHi && nLo < nHi && blocksEqualForGlobalLCS(oldFlat[oLo], newFlat[nLo]) {
 		prefix = append(prefix, blockMatch{oldIdx: oLo, newIdx: nLo})
 		oLo++
 		nLo++
 	}
 	var suffix []blockMatch
-	for oLo < oHi && nLo < nHi && oldFlat[oHi-1].block.NormalizedHash == newFlat[nHi-1].block.NormalizedHash {
+	for oLo < oHi && nLo < nHi && blocksEqualForGlobalLCS(oldFlat[oHi-1], newFlat[nHi-1]) {
 		suffix = append(suffix, blockMatch{oldIdx: oHi - 1, newIdx: nHi - 1})
 		oHi--
 		nHi--
@@ -247,7 +342,10 @@ func patienceBlockLCS(oldFlat, newFlat []flatBlock, oLo, oHi, nLo, nHi int) []bl
 	for i := oLo; i < oHi; i++ {
 		h := oldFlat[i].block.NormalizedHash
 		if oldCount[h] == 1 && newCount[h] == 1 {
-			uniques = append(uniques, blockMatch{oldIdx: i, newIdx: newPos[h]})
+			nj := newPos[h]
+			if blocksEqualForGlobalLCS(oldFlat[i], newFlat[nj]) {
+				uniques = append(uniques, blockMatch{oldIdx: i, newIdx: nj})
+			}
 		}
 	}
 
@@ -321,7 +419,7 @@ func dpBlockLCS(oldFlat, newFlat []flatBlock, oLo, oHi, nLo, nHi int) []blockMat
 	}
 	for i := m - 1; i >= 0; i-- {
 		for j := n - 1; j >= 0; j-- {
-			if oldFlat[oLo+i].block.NormalizedHash == newFlat[nLo+j].block.NormalizedHash {
+			if blocksEqualForGlobalLCS(oldFlat[oLo+i], newFlat[nLo+j]) {
 				dp[i][j] = dp[i+1][j+1] + 1
 			} else if dp[i+1][j] >= dp[i][j+1] {
 				dp[i][j] = dp[i+1][j]
@@ -333,7 +431,7 @@ func dpBlockLCS(oldFlat, newFlat []flatBlock, oLo, oHi, nLo, nHi int) []blockMat
 	var out []blockMatch
 	i, j := 0, 0
 	for i < m && j < n {
-		if oldFlat[oLo+i].block.NormalizedHash == newFlat[nLo+j].block.NormalizedHash {
+		if blocksEqualForGlobalLCS(oldFlat[oLo+i], newFlat[nLo+j]) {
 			out = append(out, blockMatch{oldIdx: oLo + i, newIdx: nLo + j})
 			i++
 			j++
@@ -356,7 +454,7 @@ func greedyBlockMatches(oldFlat, newFlat []flatBlock, oLo, oHi, nLo, nHi int) []
 	curN := nLo
 	for i := oLo; i < oHi; i++ {
 		list := nextNew[oldFlat[i].block.NormalizedHash]
-		for len(list) > 0 && list[0] < curN {
+		for len(list) > 0 && (list[0] < curN || !blocksEqualForGlobalLCS(oldFlat[i], newFlat[list[0]])) {
 			list = list[1:]
 		}
 		nextNew[oldFlat[i].block.NormalizedHash] = list
@@ -386,6 +484,9 @@ func pairSimilarBlocks(hunkOld, hunkNew []flatBlock) ([]bool, []bool, []blockMat
 		oWords := blockWordMultiset(ob.block)
 		oCount := len(ob.block.Words())
 		for j, nb := range hunkNew {
+			if ob.spreadIdx != nb.spreadIdx && (!isGlobalAnchorEligible(ob.block) || !isGlobalAnchorEligible(nb.block)) {
+				continue
+			}
 			nWords := blockWordMultiset(nb.block)
 			nCount := len(nb.block.Words())
 			sim := multisetDice(oWords, oCount, nWords, nCount)
