@@ -25,10 +25,10 @@ description: "Actionable, dependency-ordered implementation tasks for difolio (0
 
 **Purpose**: Initialize the pure-Go module, dependencies, repository layout, ignore rules, and cross-OS CI workflow.
 
-- [ ] T001 Initialize Go module (`github.com/alberto-cerato/difolio`) and add pure-Go dependencies (`github.com/pdfcpu/pdfcpu`, `github.com/spf13/pflag`) in `go.mod` and `go.sum`
-- [ ] T002 [P] Create root `.gitignore` excluding compiled binaries (`difolio`, `*.exe`), generated diff PDFs (`diff.pdf`), coverage outputs, and editor swap files in `.gitignore`
-- [ ] T003 [P] Create Go directory structure (`cmd/difolio`, `internal/cli`, `internal/model`, `internal/palette`, `internal/extract`, `internal/layout`, `internal/diff`, `internal/render`, `internal/testpdf`) per `plan.md`
-- [ ] T004 [P] Add cross-platform GitHub Actions CI workflow running `gofmt -l .`, `go vet ./...`, `go test -race ./...` on `ubuntu-latest`, `macos-latest`, and `windows-latest`, plus `CGO_ENABLED=0` cross-builds (`linux`/`darwin`/`windows` × `amd64`/`arm64`) in `.github/workflows/ci.yml`
+- [X] T001 Initialize Go module (`github.com/alberto-cerato/difolio`) and add pure-Go dependencies (`github.com/pdfcpu/pdfcpu`, `github.com/spf13/pflag`) in `go.mod` and `go.sum`
+- [X] T002 [P] Create root `.gitignore` excluding compiled binaries (`difolio`, `*.exe`), generated diff PDFs (`diff.pdf`), coverage outputs, and editor swap files in `.gitignore`
+- [X] T003 [P] Create Go directory structure (`cmd/difolio`, `internal/cli`, `internal/model`, `internal/palette`, `internal/extract`, `internal/layout`, `internal/diff`, `internal/render`, `internal/testpdf`) per `plan.md`
+- [X] T004 [P] Add cross-platform GitHub Actions CI workflow running `gofmt -l .`, `go vet ./...`, `go test -race ./...` on `ubuntu-latest`, `macos-latest`, and `windows-latest`, plus `CGO_ENABLED=0` cross-builds (`linux`/`darwin`/`windows` × `amd64`/`arm64`) in `.github/workflows/ci.yml`
 
 ---
 
@@ -38,14 +38,14 @@ description: "Actionable, dependency-ordered implementation tasks for difolio (0
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete.
 
-- [ ] T005 Implement geometry primitives (`Rect`, `Point`, `PageTransform`) with zero-area/empty-box safety guards and coordinate helpers citing `data-model.md` (`Rect.X`, `Rect.Y`, `Rect.Width`, `Rect.Height`, `PageTransform.Scale`, `PageTransform.OffsetX`, `PageTransform.OffsetY`, `PageTransform.PageHeight`) in `internal/model/geometry.go`
-- [ ] T006 [P] Implement document, text, and visual-asset domain structs (`Document`, `Page`, `TextSpan`, `Word`, `TextLine`, `TextBlock`, `AssetKind`, `VisualAsset`) citing `data-model.md` (`Document.Path`, `Document.FileName`, `Document.FileSize`, `Document.Pages`, `Page.Number`, `Page.Width`, `Page.Height`, `Page.Rotation`, `Page.CropBox`, `Page.Blocks`, `Page.Assets`, `TextSpan.Text`, `TextSpan.BBox`, `TextSpan.FontName`, `TextSpan.FontSize`, `TextSpan.BaselineY`, `Word.Text`, `Word.Normalized`, `Word.BBox`, `Word.LineIndex`, `TextLine.Words`, `TextLine.Text`, `TextLine.BBox`, `TextLine.FontSize`, `TextBlock.ID`, `TextBlock.PageNumber`, `TextBlock.ColumnIndex`, `TextBlock.Lines`, `TextBlock.Text`, `TextBlock.NormalizedHash`, `TextBlock.BBox`, `VisualAsset.ID`, `VisualAsset.PageNumber`, `VisualAsset.Kind`, `VisualAsset.BBox`, `VisualAsset.PixelWidth`, `VisualAsset.PixelHeight`, `VisualAsset.VisualDigest`) in `internal/model/document.go`
-- [ ] T007 [P] Implement `Color` and `Palette` types with `default` palette lookup (`Lookup(name string)`) citing `data-model.md` (`Color.R`, `Color.G`, `Color.B`, `Color.Alpha`, `Palette.Name`, `Palette.AdditionFill`, `Palette.AdditionStroke`, `Palette.DeletionFill`, `Palette.DeletionStroke`, `Palette.ModificationFill`, `Palette.ModificationStroke`, `Palette.AssetStroke`, `Palette.ConnectorStroke`, `Palette.ShiftStroke`, `Palette.DividerStroke`) in `internal/palette/palette.go`
-- [ ] T008 [P] Implement pure-Go synthetic PDF fixture builder supporting multi-page, multi-column, Portrait/Landscape, blank, embedded-image, vector-drawing, corrupt, and encrypted test fixtures in `internal/testpdf/builder.go`
-- [ ] T009 Implement `pdfcpu` PDF reader with sentinel errors (`ErrEncryptedPDF`, `ErrCorruptPDF`, `ErrFileNotFound`), context-aware I/O, and `/CropBox`/`/MediaBox`/`/Rotate` page metadata normalization citing `data-model.md` (`Document.Path`, `Document.FileName`, `Document.FileSize`, `Page.Number`, `Page.Width`, `Page.Height`, `Page.Rotation`, `Page.CropBox`) in `internal/extract/reader.go`
-- [ ] T010 Implement deterministic PDF writer with sorted dictionary/resource serialization, input-file overwrite protection (`os.SameFile` / canonical path check), and atomic temp-file + `Sync` + `Close` + `os.Rename` replacement in `internal/render/writer.go`
-- [ ] T011 [P] Add table-driven unit tests for geometry zero-area/empty/IoU/transform guards in `internal/model/geometry_test.go`
-- [ ] T012 [P] Add table-driven unit tests for `default` palette hex/alpha values and invalid palette rejection in `internal/palette/palette_test.go`
+- [X] T005 Implement geometry primitives (`Rect`, `Point`, `PageTransform`) with zero-area/empty-box safety guards and coordinate helpers citing `data-model.md` (`Rect.X`, `Rect.Y`, `Rect.Width`, `Rect.Height`, `PageTransform.Scale`, `PageTransform.OffsetX`, `PageTransform.OffsetY`, `PageTransform.PageHeight`) in `internal/model/geometry.go`
+- [X] T006 [P] Implement document, text, and visual-asset domain structs (`Document`, `Page`, `TextSpan`, `Word`, `TextLine`, `TextBlock`, `AssetKind`, `VisualAsset`) citing `data-model.md` (`Document.Path`, `Document.FileName`, `Document.FileSize`, `Document.Pages`, `Page.Number`, `Page.Width`, `Page.Height`, `Page.Rotation`, `Page.CropBox`, `Page.Blocks`, `Page.Assets`, `TextSpan.Text`, `TextSpan.BBox`, `TextSpan.FontName`, `TextSpan.FontSize`, `TextSpan.BaselineY`, `Word.Text`, `Word.Normalized`, `Word.BBox`, `Word.LineIndex`, `TextLine.Words`, `TextLine.Text`, `TextLine.BBox`, `TextLine.FontSize`, `TextBlock.ID`, `TextBlock.PageNumber`, `TextBlock.ColumnIndex`, `TextBlock.Lines`, `TextBlock.Text`, `TextBlock.NormalizedHash`, `TextBlock.BBox`, `VisualAsset.ID`, `VisualAsset.PageNumber`, `VisualAsset.Kind`, `VisualAsset.BBox`, `VisualAsset.PixelWidth`, `VisualAsset.PixelHeight`, `VisualAsset.VisualDigest`) in `internal/model/document.go`
+- [X] T007 [P] Implement `Color` and `Palette` types with `default` palette lookup (`Lookup(name string)`) citing `data-model.md` (`Color.R`, `Color.G`, `Color.B`, `Color.Alpha`, `Palette.Name`, `Palette.AdditionFill`, `Palette.AdditionStroke`, `Palette.DeletionFill`, `Palette.DeletionStroke`, `Palette.ModificationFill`, `Palette.ModificationStroke`, `Palette.AssetStroke`, `Palette.ConnectorStroke`, `Palette.ShiftStroke`, `Palette.DividerStroke`) in `internal/palette/palette.go`
+- [X] T008 [P] Implement pure-Go synthetic PDF fixture builder supporting multi-page, multi-column, Portrait/Landscape, blank, embedded-image, vector-drawing, corrupt, and encrypted test fixtures in `internal/testpdf/builder.go`
+- [X] T009 Implement `pdfcpu` PDF reader with sentinel errors (`ErrEncryptedPDF`, `ErrCorruptPDF`, `ErrFileNotFound`), context-aware I/O, and `/CropBox`/`/MediaBox`/`/Rotate` page metadata normalization citing `data-model.md` (`Document.Path`, `Document.FileName`, `Document.FileSize`, `Page.Number`, `Page.Width`, `Page.Height`, `Page.Rotation`, `Page.CropBox`) in `internal/extract/reader.go`
+- [X] T010 Implement deterministic PDF writer with sorted dictionary/resource serialization, input-file overwrite protection (`os.SameFile` / canonical path check), and atomic temp-file + `Sync` + `Close` + `os.Rename` replacement in `internal/render/writer.go`
+- [X] T011 [P] Add table-driven unit tests for geometry zero-area/empty/IoU/transform guards in `internal/model/geometry_test.go`
+- [X] T012 [P] Add table-driven unit tests for `default` palette hex/alpha values and invalid palette rejection in `internal/palette/palette_test.go`
 
 **Checkpoint**: Foundation ready — `go test -race ./...` passes on core models, palette, PDF opener, atomic writer, and test fixture builder. User story implementation can now begin.
 
@@ -59,23 +59,23 @@ description: "Actionable, dependency-ordered implementation tasks for difolio (0
 
 ### Implementation for User Story 1
 
-- [ ] T013 [P] [US1] Implement `/ToUnicode` CMap (`beginbfchar`/`beginbfrange`) and standard PDF encoding (`/Differences`, WinAnsi, MacRoman, PDFDocEncoding, Identity-H) decoder in `internal/extract/cmap.go`
-- [ ] T014 [US1] Implement PDF content-stream interpreter (`q`/`Q`, `cm`, `BT`/`ET`, `Tm`/`Td`/`TD`/`T*`, `Tf`/`Tc`/`Tw`/`Tz`/`TL`/`Ts`, `Tj`/`TJ`/`'`/`"`, recursive Form XObject `Do`, font `/Widths`/`/W` metrics) emitting canonical top-down `TextSpan` runs citing `data-model.md` (`TextSpan.Text`, `TextSpan.BBox`, `TextSpan.FontName`, `TextSpan.FontSize`, `TextSpan.BaselineY`) in `internal/extract/stream.go`
-- [ ] T015 [P] [US1] Implement word tokenization, same-baseline line clustering, and recursive XY-Cut multi-column reading order citing `data-model.md` (`Word.Text`, `Word.Normalized`, `Word.BBox`, `Word.LineIndex`, `TextLine.Words`, `TextLine.Text`, `TextLine.BBox`, `TextLine.FontSize`) in `internal/layout/order.go`
-- [ ] T016 [US1] Implement semantic paragraph (`TextBlock`) grouping, deterministic block IDs, and normalized SHA-256 hashing citing `data-model.md` (`TextBlock.ID`, `TextBlock.PageNumber`, `TextBlock.ColumnIndex`, `TextBlock.Lines`, `TextBlock.Text`, `TextBlock.NormalizedHash`, `TextBlock.BBox`, `Page.Blocks`) in `internal/layout/blocks.go`
-- [ ] T017 [US1] Implement document-wide block LCS reflow suppression, unmatched hunk similarity pairing, two-tier macro/micro word-level Myers diff, and right-page deletion target-Y interpolation citing `data-model.md` (`ChangeKind`, `RegionAnnotation.Boxes`, `RegionAnnotation.MarginSpan`, `DeletionAnnotation.LeftBoxes`, `DeletionAnnotation.LeftMarginSpan`, `DeletionAnnotation.RightTargetY`, `DeletionAnnotation.HasRightTarget`, `ModificationAnnotation.LeftMacroBoxes`, `ModificationAnnotation.RightMacroBoxes`, `ModificationAnnotation.LeftMarginSpan`, `ModificationAnnotation.RightMarginSpan`, `ModificationAnnotation.LeftMicroDeletions`, `ModificationAnnotation.RightMicroAdditions`, `SpreadDiff.Additions`, `SpreadDiff.Deletions`, `SpreadDiff.Modifications`, `SpreadDiff.Shifts`) in `internal/diff/text.go`
-- [ ] T018 [US1] Implement baseline `Compare` orchestrator producing `DiffResult` and paired `SpreadDiff` records citing `data-model.md` (`DiffResult.OldMeta`, `DiffResult.NewMeta`, `DiffResult.GeneratedAt`, `DiffResult.Spreads`, `SpreadDiff.SpreadIndex`, `SpreadDiff.Kind`, `SpreadDiff.OldPage`, `SpreadDiff.NewPage`) in `internal/diff/compare.go`
-- [ ] T019 [P] [US1] Implement source-page-to-Form-XObject importer with deep `/Resources` cloning, `/Contents` stream concatenation, and `/Rotate` matrix normalization in `internal/render/xobject.go`
-- [ ] T020 [US1] Implement double-width landscape spread canvas composition (`width = left + gutter + right`, `height = max(leftH, rightH)`), aspect-ratio-preserving mixed-dimension/orientation alignment (`PageTransform`), and `0.5pt` `#D0D7DE` center gutter divider citing `data-model.md` (`Config.GutterWidth`, `PageTransform.Scale`, `PageTransform.OffsetX`, `PageTransform.OffsetY`, `PageTransform.PageHeight`) in `internal/render/spread.go`
-- [ ] T021 [US1] Implement multiply/alpha ExtGState highlight overlays for Additions (fill + `3pt` right margin bar), Deletions (fill + `1pt` midpoint strikethrough + `3pt` left margin bar + right-page `1pt` hairline and `▸` caret), and two-tier Modifications (macro fill + outer margin bars + micro deletion strikethrough + micro addition `1pt` underline) in `internal/render/overlays.go`
-- [ ] T022 [US1] Wire minimal CLI argument parsing (`<old.pdf> <new.pdf>`, `-o`/`--output`), pipeline orchestration (`extract` → `layout` → `diff` → `render`), and thin `main` entrypoint citing `data-model.md` (`Config.OldPath`, `Config.NewPath`, `Config.OutputPath`, `Config.GutterWidth`, `Config.ShiftThreshold`) in `internal/cli/args.go`, `internal/cli/run.go`, and `cmd/difolio/main.go`
+- [X] T013 [P] [US1] Implement `/ToUnicode` CMap (`beginbfchar`/`beginbfrange`) and standard PDF encoding (`/Differences`, WinAnsi, MacRoman, PDFDocEncoding, Identity-H) decoder in `internal/extract/cmap.go`
+- [X] T014 [US1] Implement PDF content-stream interpreter (`q`/`Q`, `cm`, `BT`/`ET`, `Tm`/`Td`/`TD`/`T*`, `Tf`/`Tc`/`Tw`/`Tz`/`TL`/`Ts`, `Tj`/`TJ`/`'`/`"`, recursive Form XObject `Do`, font `/Widths`/`/W` metrics) emitting canonical top-down `TextSpan` runs citing `data-model.md` (`TextSpan.Text`, `TextSpan.BBox`, `TextSpan.FontName`, `TextSpan.FontSize`, `TextSpan.BaselineY`) in `internal/extract/stream.go`
+- [X] T015 [P] [US1] Implement word tokenization, same-baseline line clustering, and recursive XY-Cut multi-column reading order citing `data-model.md` (`Word.Text`, `Word.Normalized`, `Word.BBox`, `Word.LineIndex`, `TextLine.Words`, `TextLine.Text`, `TextLine.BBox`, `TextLine.FontSize`) in `internal/layout/order.go`
+- [X] T016 [US1] Implement semantic paragraph (`TextBlock`) grouping, deterministic block IDs, and normalized SHA-256 hashing citing `data-model.md` (`TextBlock.ID`, `TextBlock.PageNumber`, `TextBlock.ColumnIndex`, `TextBlock.Lines`, `TextBlock.Text`, `TextBlock.NormalizedHash`, `TextBlock.BBox`, `Page.Blocks`) in `internal/layout/blocks.go`
+- [X] T017 [US1] Implement document-wide block LCS reflow suppression, unmatched hunk similarity pairing, two-tier macro/micro word-level Myers diff, and right-page deletion target-Y interpolation citing `data-model.md` (`ChangeKind`, `RegionAnnotation.Boxes`, `RegionAnnotation.MarginSpan`, `DeletionAnnotation.LeftBoxes`, `DeletionAnnotation.LeftMarginSpan`, `DeletionAnnotation.RightTargetY`, `DeletionAnnotation.HasRightTarget`, `ModificationAnnotation.LeftMacroBoxes`, `ModificationAnnotation.RightMacroBoxes`, `ModificationAnnotation.LeftMarginSpan`, `ModificationAnnotation.RightMarginSpan`, `ModificationAnnotation.LeftMicroDeletions`, `ModificationAnnotation.RightMicroAdditions`, `SpreadDiff.Additions`, `SpreadDiff.Deletions`, `SpreadDiff.Modifications`, `SpreadDiff.Shifts`) in `internal/diff/text.go`
+- [X] T018 [US1] Implement baseline `Compare` orchestrator producing `DiffResult` and paired `SpreadDiff` records citing `data-model.md` (`DiffResult.OldMeta`, `DiffResult.NewMeta`, `DiffResult.GeneratedAt`, `DiffResult.Spreads`, `SpreadDiff.SpreadIndex`, `SpreadDiff.Kind`, `SpreadDiff.OldPage`, `SpreadDiff.NewPage`) in `internal/diff/compare.go`
+- [X] T019 [P] [US1] Implement source-page-to-Form-XObject importer with deep `/Resources` cloning, `/Contents` stream concatenation, and `/Rotate` matrix normalization in `internal/render/xobject.go`
+- [X] T020 [US1] Implement double-width landscape spread canvas composition (`width = left + gutter + right`, `height = max(leftH, rightH)`), aspect-ratio-preserving mixed-dimension/orientation alignment (`PageTransform`), and `0.5pt` `#D0D7DE` center gutter divider citing `data-model.md` (`Config.GutterWidth`, `PageTransform.Scale`, `PageTransform.OffsetX`, `PageTransform.OffsetY`, `PageTransform.PageHeight`) in `internal/render/spread.go`
+- [X] T021 [US1] Implement multiply/alpha ExtGState highlight overlays for Additions (fill + `3pt` right margin bar), Deletions (fill + `1pt` midpoint strikethrough + `3pt` left margin bar + right-page `1pt` hairline and `▸` caret), and two-tier Modifications (macro fill + outer margin bars + micro deletion strikethrough + micro addition `1pt` underline) in `internal/render/overlays.go`
+- [X] T022 [US1] Wire minimal CLI argument parsing (`<old.pdf> <new.pdf>`, `-o`/`--output`), pipeline orchestration (`extract` → `layout` → `diff` → `render`), and thin `main` entrypoint citing `data-model.md` (`Config.OldPath`, `Config.NewPath`, `Config.OutputPath`, `Config.GutterWidth`, `Config.ShiftThreshold`) in `internal/cli/args.go`, `internal/cli/run.go`, and `cmd/difolio/main.go`
 
 ### Tests for User Story 1
 
-- [ ] T023 [P] [US1] Add table-driven unit tests for CMap decoding, text-run extraction, rotated pages, and Form XObject recursion in `internal/extract/extract_test.go`
-- [ ] T024 [P] [US1] Add table-driven unit tests for single-column, two-column academic reading order, blank pages, and block grouping in `internal/layout/layout_test.go`
-- [ ] T025 [P] [US1] Add unit tests for intra-page and cross-page reflow suppression (`SC-003`), two-word modification inside a 15-word line (`SC-004`), deletion caret Y interpolation, and running header/footer localization in `internal/diff/diff_test.go`
-- [ ] T026 [US1] Add end-to-end render & `pdfcpu` validation tests verifying valid spread PDF output, ExtGState multiply fills, mixed Portrait/Landscape scaling, and atomic write safety in `internal/render/render_test.go`
+- [X] T023 [P] [US1] Add table-driven unit tests for CMap decoding, text-run extraction, rotated pages, and Form XObject recursion in `internal/extract/extract_test.go`
+- [X] T024 [P] [US1] Add table-driven unit tests for single-column, two-column academic reading order, blank pages, and block grouping in `internal/layout/layout_test.go`
+- [X] T025 [P] [US1] Add unit tests for intra-page and cross-page reflow suppression (`SC-003`), two-word modification inside a 15-word line (`SC-004`), deletion caret Y interpolation, and running header/footer localization in `internal/diff/diff_test.go`
+- [X] T026 [US1] Add end-to-end render & `pdfcpu` validation tests verifying valid spread PDF output, ExtGState multiply fills, mixed Portrait/Landscape scaling, and atomic write safety in `internal/render/render_test.go`
 
 **Checkpoint**: User Story 1 (MVP) is fully functional and independently verified via `go test -race ./...`.
 
@@ -89,14 +89,14 @@ description: "Actionable, dependency-ordered implementation tasks for difolio (0
 
 ### Implementation for User Story 2
 
-- [ ] T027 [US2] Populate aggregate `Scorecard` and per-spread `PageChangeSummary` totals (Additions, Deletions, Modifications, Visual Asset Changes, including `0` for identical PDFs) citing `data-model.md` (`DiffResult.Scorecard`, `Scorecard.Additions`, `Scorecard.Deletions`, `Scorecard.Modifications`, `Scorecard.VisualAssetChanges`, `SpreadDiff.Summary`) in `internal/diff/compare.go`
-- [ ] T028 [US2] Implement Summary Cover Page renderer using Standard-14 Helvetica typography with header/metadata (title, filenames, file sizes, page counts, timestamp), 4-category Diff Scorecard, and Interactive Change Index rows emitting `/Subtype /Link` annotations with `/Dest [spreadPageRef /Fit]` in `internal/render/summary.go`
-- [ ] T029 [US2] Wire `--no-summary` CLI flag and conditional cover-page prepending (plus injectable clock for deterministic tests) citing `data-model.md` (`Config.NoSummary`, `DiffResult.GeneratedAt`) in `internal/cli/args.go`, `internal/cli/run.go`, and `internal/render/writer.go`
+- [X] T027 [US2] Populate aggregate `Scorecard` and per-spread `PageChangeSummary` totals (Additions, Deletions, Modifications, Visual Asset Changes, including `0` for identical PDFs) citing `data-model.md` (`DiffResult.Scorecard`, `Scorecard.Additions`, `Scorecard.Deletions`, `Scorecard.Modifications`, `Scorecard.VisualAssetChanges`, `SpreadDiff.Summary`) in `internal/diff/compare.go`
+- [X] T028 [US2] Implement Summary Cover Page renderer using Standard-14 Helvetica typography with header/metadata (title, filenames, file sizes, page counts, timestamp), 4-category Diff Scorecard, and Interactive Change Index rows emitting `/Subtype /Link` annotations with `/Dest [spreadPageRef /Fit]` in `internal/render/summary.go`
+- [X] T029 [US2] Wire `--no-summary` CLI flag and conditional cover-page prepending (plus injectable clock for deterministic tests) citing `data-model.md` (`Config.NoSummary`, `DiffResult.GeneratedAt`) in `internal/cli/args.go`, `internal/cli/run.go`, and `internal/render/writer.go`
 
 ### Tests for User Story 2
 
-- [ ] T030 [P] [US2] Add unit tests verifying `Scorecard` aggregation (changed vs. identical PDFs) in `internal/diff/diff_test.go`
-- [ ] T031 [US2] Add render tests verifying Page 1 Summary Cover Page content, clickable `/Subtype /Link` `/Dest` indirect page object references (`SC-002`), and `--no-summary` page count (`SC-001`) in `internal/render/render_test.go`
+- [X] T030 [P] [US2] Add unit tests verifying `Scorecard` aggregation (changed vs. identical PDFs) in `internal/diff/diff_test.go`
+- [X] T031 [US2] Add render tests verifying Page 1 Summary Cover Page content, clickable `/Subtype /Link` `/Dest` indirect page object references (`SC-002`), and `--no-summary` page count (`SC-001`) in `internal/render/render_test.go`
 
 **Checkpoint**: User Stories 1 and 2 both work independently and pass all tests.
 
@@ -110,20 +110,20 @@ description: "Actionable, dependency-ordered implementation tasks for difolio (0
 
 ### Implementation for User Story 3
 
-- [ ] T032 [P] [US3] Implement embedded raster image extraction (Image XObjects + `BI..EI` inline images, pure-Go pixel decoding for JPEG/Flate/LZW/raw RGB/Gray/CMYK with canonical RGBA SHA-256 visual digest) and Union-Find clustering of non-trivial vector paths (filtering hairline dividers and full-page frame borders) citing `data-model.md` (`VisualAsset.ID`, `VisualAsset.PageNumber`, `VisualAsset.Kind`, `VisualAsset.BBox`, `VisualAsset.PixelWidth`, `VisualAsset.PixelHeight`, `VisualAsset.VisualDigest`, `Page.Assets`) in `internal/extract/assets.go`
-- [ ] T033 [P] [US3] Implement weighted Needleman-Wunsch content-aware page alignment (`sim ∈ [0,1]` combining word-multiset similarity and visual-asset overlap, edit-friendly gap penalty `-0.15`) citing `data-model.md` (`SpreadKind`, `SpreadDiff.SpreadIndex`, `SpreadDiff.Kind`, `SpreadDiff.OldPage`, `SpreadDiff.NewPage`) in `internal/diff/align.go`
-- [ ] T034 [P] [US3] Implement per-spread visual asset matching classifying unchanged, `IMG CHANGED`, `IMG ADDED`, and `IMG REMOVED` assets citing `data-model.md` (`AssetAnnotation.Side`, `AssetAnnotation.LeftBBox`, `AssetAnnotation.RightBBox`, `AssetAnnotation.Badge`, `SpreadDiff.AssetChanges`) in `internal/diff/assets.go`
-- [ ] T035 [P] [US3] Implement same-spread gutter connector anchor calculation for modified, added, and deleted block correspondences citing `data-model.md` (`GutterConnector.LeftY`, `GutterConnector.RightY`, `GutterConnector.Kind`, `SpreadDiff.Connectors`) in `internal/diff/connectors.go`
-- [ ] T036 [US3] Integrate content-aware page alignment, per-spread visual asset diffing, and gutter connectors into `Compare` in `internal/diff/compare.go`
-- [ ] T037 [US3] Implement matching-dimension diagonally hatched placeholder pages with centered `"PAGE ADDED"` / `"PAGE DELETED"` labels in `internal/render/spread.go`
-- [ ] T038 [US3] Implement `1.5pt` dashed visual-asset bounding boxes with corner pill badges (`IMG CHANGED`, `IMG ADDED`, `IMG REMOVED`) and low-opacity (`35%`–`40%`) cubic Bézier gutter connector splines in `internal/render/overlays.go`
-- [ ] T039 [US3] Wire `--no-connectors` flag through CLI config and renderer citing `data-model.md` (`Config.NoConnectors`) in `internal/cli/args.go`, `internal/cli/run.go`, and `internal/render/writer.go`
+- [X] T032 [P] [US3] Implement embedded raster image extraction (Image XObjects + `BI..EI` inline images, pure-Go pixel decoding for JPEG/Flate/LZW/raw RGB/Gray/CMYK with canonical RGBA SHA-256 visual digest) and Union-Find clustering of non-trivial vector paths (filtering hairline dividers and full-page frame borders) citing `data-model.md` (`VisualAsset.ID`, `VisualAsset.PageNumber`, `VisualAsset.Kind`, `VisualAsset.BBox`, `VisualAsset.PixelWidth`, `VisualAsset.PixelHeight`, `VisualAsset.VisualDigest`, `Page.Assets`) in `internal/extract/assets.go`
+- [X] T033 [P] [US3] Implement weighted Needleman-Wunsch content-aware page alignment (`sim ∈ [0,1]` combining word-multiset similarity and visual-asset overlap, edit-friendly gap penalty `-0.15`) citing `data-model.md` (`SpreadKind`, `SpreadDiff.SpreadIndex`, `SpreadDiff.Kind`, `SpreadDiff.OldPage`, `SpreadDiff.NewPage`) in `internal/diff/align.go`
+- [X] T034 [P] [US3] Implement per-spread visual asset matching classifying unchanged, `IMG CHANGED`, `IMG ADDED`, and `IMG REMOVED` assets citing `data-model.md` (`AssetAnnotation.Side`, `AssetAnnotation.LeftBBox`, `AssetAnnotation.RightBBox`, `AssetAnnotation.Badge`, `SpreadDiff.AssetChanges`) in `internal/diff/assets.go`
+- [X] T035 [P] [US3] Implement same-spread gutter connector anchor calculation for modified, added, and deleted block correspondences citing `data-model.md` (`GutterConnector.LeftY`, `GutterConnector.RightY`, `GutterConnector.Kind`, `SpreadDiff.Connectors`) in `internal/diff/connectors.go`
+- [X] T036 [US3] Integrate content-aware page alignment, per-spread visual asset diffing, and gutter connectors into `Compare` in `internal/diff/compare.go`
+- [X] T037 [US3] Implement matching-dimension diagonally hatched placeholder pages with centered `"PAGE ADDED"` / `"PAGE DELETED"` labels in `internal/render/spread.go`
+- [X] T038 [US3] Implement `1.5pt` dashed visual-asset bounding boxes with corner pill badges (`IMG CHANGED`, `IMG ADDED`, `IMG REMOVED`) and low-opacity (`35%`–`40%`) cubic Bézier gutter connector splines in `internal/render/overlays.go`
+- [X] T039 [US3] Wire `--no-connectors` flag through CLI config and renderer citing `data-model.md` (`Config.NoConnectors`) in `internal/cli/args.go`, `internal/cli/run.go`, and `internal/render/writer.go`
 
 ### Tests for User Story 3
 
-- [ ] T040 [P] [US3] Add unit tests for lossless-recompressed vs. pixel-changed same-dimension images (`SC-006`), hairline/border filtering, and vector path clustering in `internal/extract/extract_test.go`
-- [ ] T041 [P] [US3] Add table-driven unit tests for mid-document page insertion, page deletion, simultaneous delete+insert, and heavily edited page pairing (no false split), plus asset matching and same-spread-only gutter connectors in `internal/diff/diff_test.go`
-- [ ] T042 [US3] Add render tests verifying hatched `"PAGE ADDED"`/`"PAGE DELETED"` placeholders, `IMG CHANGED`/`IMG ADDED`/`IMG REMOVED` badges, cubic Bézier connectors, and `--no-connectors` suppression in `internal/render/render_test.go`
+- [X] T040 [P] [US3] Add unit tests for lossless-recompressed vs. pixel-changed same-dimension images (`SC-006`), hairline/border filtering, and vector path clustering in `internal/extract/extract_test.go`
+- [X] T041 [P] [US3] Add table-driven unit tests for mid-document page insertion, page deletion, simultaneous delete+insert, and heavily edited page pairing (no false split), plus asset matching and same-spread-only gutter connectors in `internal/diff/diff_test.go`
+- [X] T042 [US3] Add render tests verifying hatched `"PAGE ADDED"`/`"PAGE DELETED"` placeholders, `IMG CHANGED`/`IMG ADDED`/`IMG REMOVED` badges, cubic Bézier connectors, and `--no-connectors` suppression in `internal/render/render_test.go`
 
 **Checkpoint**: User Stories 1, 2, and 3 all work independently and pass all tests.
 
@@ -137,16 +137,16 @@ description: "Actionable, dependency-ordered implementation tasks for difolio (0
 
 ### Implementation for User Story 4
 
-- [ ] T043 [P] [US4] Implement `--palette colorblind` Okabe-Ito/Wong color values and non-color cue fields citing `data-model.md` (`Palette.Name`, `Palette.AdditionFill`, `Palette.AdditionStroke`, `Palette.DeletionFill`, `Palette.DeletionStroke`, `Palette.ModificationFill`, `Palette.ModificationStroke`, `Palette.AssetStroke`, `Palette.ConnectorStroke`, `Palette.AdditionUnderline`, `Palette.AdditionMarginGlyph`, `Palette.DeletionMarginGlyph`, `Palette.ModificationMarginDash`, `Palette.AssetDashPattern`) in `internal/palette/palette.go`
-- [ ] T044 [P] [US4] Implement `--pages <range>` EBNF grammar parser, deduplication, ascending sort, and syntax validation (exit code `2` on invalid syntax) citing `data-model.md` (`Config.PageRange`, `Config.PaletteName`, `Config.ShowShifts`) and `contracts/cli-contract.md` in `internal/cli/args.go`
-- [ ] T045 [US4] Apply `--pages` spread subset filtering (recomputing `Scorecard` and `Interactive Change Index` for selected spreads, returning sentinel runtime error for zero-overlap selections per exit code `1`) in `internal/diff/compare.go`
-- [ ] T046 [US4] Render colorblind redundant non-color cues (solid addition underline, `+`/`-` margin glyphs, `3pt` dashed modification margin bars, `2pt` dotted asset bounding boxes) and `--show-shifts` faint gray dotted outlines (`1pt`, `#8C959F`, `30%` opacity) in `internal/render/overlays.go` and wire options in `internal/cli/run.go`
+- [X] T043 [P] [US4] Implement `--palette colorblind` Okabe-Ito/Wong color values and non-color cue fields citing `data-model.md` (`Palette.Name`, `Palette.AdditionFill`, `Palette.AdditionStroke`, `Palette.DeletionFill`, `Palette.DeletionStroke`, `Palette.ModificationFill`, `Palette.ModificationStroke`, `Palette.AssetStroke`, `Palette.ConnectorStroke`, `Palette.AdditionUnderline`, `Palette.AdditionMarginGlyph`, `Palette.DeletionMarginGlyph`, `Palette.ModificationMarginDash`, `Palette.AssetDashPattern`) in `internal/palette/palette.go`
+- [X] T044 [P] [US4] Implement `--pages <range>` EBNF grammar parser, deduplication, ascending sort, and syntax validation (exit code `2` on invalid syntax) citing `data-model.md` (`Config.PageRange`, `Config.PaletteName`, `Config.ShowShifts`) and `contracts/cli-contract.md` in `internal/cli/args.go`
+- [X] T045 [US4] Apply `--pages` spread subset filtering (recomputing `Scorecard` and `Interactive Change Index` for selected spreads, returning sentinel runtime error for zero-overlap selections per exit code `1`) in `internal/diff/compare.go`
+- [X] T046 [US4] Render colorblind redundant non-color cues (solid addition underline, `+`/`-` margin glyphs, `3pt` dashed modification margin bars, `2pt` dotted asset bounding boxes) and `--show-shifts` faint gray dotted outlines (`1pt`, `#8C959F`, `30%` opacity) in `internal/render/overlays.go` and wire options in `internal/cli/run.go`
 
 ### Tests for User Story 4
 
-- [ ] T047 [P] [US4] Add unit tests for `colorblind` palette exact RGB/alpha values and non-color cue flags in `internal/palette/palette_test.go`
-- [ ] T048 [P] [US4] Add table-driven unit tests for `--pages` syntax (`1-5,8`, duplicates/overlaps, `0`, `5-2`, `abc`, empty segments) and partial/empty range filtering in `internal/cli/cli_test.go` and `internal/diff/diff_test.go`
-- [ ] T049 [US4] Add render tests verifying `--palette colorblind` non-color cues (`SC-005`) and `--show-shifts` dotted boxes for intra-page (`> 4pt`) and cross-page reflowed unchanged blocks in `internal/render/render_test.go`
+- [X] T047 [P] [US4] Add unit tests for `colorblind` palette exact RGB/alpha values and non-color cue flags in `internal/palette/palette_test.go`
+- [X] T048 [P] [US4] Add table-driven unit tests for `--pages` syntax (`1-5,8`, duplicates/overlaps, `0`, `5-2`, `abc`, empty segments) and partial/empty range filtering in `internal/cli/cli_test.go` and `internal/diff/diff_test.go`
+- [X] T049 [US4] Add render tests verifying `--palette colorblind` non-color cues (`SC-005`) and `--show-shifts` dotted boxes for intra-page (`> 4pt`) and cross-page reflowed unchanged blocks in `internal/render/render_test.go`
 
 **Checkpoint**: User Stories 1–4 are all independently functional and tested.
 
@@ -160,13 +160,13 @@ description: "Actionable, dependency-ordered implementation tasks for difolio (0
 
 ### Implementation for User Story 5
 
-- [ ] T050 [US5] Harden POSIX/GNU flag parsing (flags before/after positional args, `-h`/`--help` to `stdout` exiting `0`, exact positional arg count validation, descriptive `stderr` usage errors mapped to exit code `2`) per `contracts/cli-contract.md` in `internal/cli/args.go`
-- [ ] T051 [US5] Harden runtime error wrapping and exit-code translation (`0` success including identical documents, `1` for missing/corrupt/encrypted PDFs, zero-overlap `--pages`, input-overwrite attempts, or unwritable output paths, `2` for CLI argument errors) in `internal/cli/run.go` and `cmd/difolio/main.go`
+- [X] T050 [US5] Harden POSIX/GNU flag parsing (flags before/after positional args, `-h`/`--help` to `stdout` exiting `0`, exact positional arg count validation, descriptive `stderr` usage errors mapped to exit code `2`) per `contracts/cli-contract.md` in `internal/cli/args.go`
+- [X] T051 [US5] Harden runtime error wrapping and exit-code translation (`0` success including identical documents, `1` for missing/corrupt/encrypted PDFs, zero-overlap `--pages`, input-overwrite attempts, or unwritable output paths, `2` for CLI argument errors) in `internal/cli/run.go` and `cmd/difolio/main.go`
 
 ### Tests for User Story 5
 
-- [ ] T052 [P] [US5] Add comprehensive table-driven CLI contract unit tests covering all flags, defaults, help output, exit codes `0`/`1`/`2`, and `stderr` diagnostics in `internal/cli/cli_test.go`
-- [ ] T053 [US5] Add end-to-end binary integration tests (identical PDFs, missing/corrupt/encrypted PDFs, input-overwrite protection, pre-existing output preserved on failure, deterministic output on repeated runs, `SC-007`) in `cmd/difolio/main_test.go`
+- [X] T052 [P] [US5] Add comprehensive table-driven CLI contract unit tests covering all flags, defaults, help output, exit codes `0`/`1`/`2`, and `stderr` diagnostics in `internal/cli/cli_test.go`
+- [X] T053 [US5] Add end-to-end binary integration tests (identical PDFs, missing/corrupt/encrypted PDFs, input-overwrite protection, pre-existing output preserved on failure, deterministic output on repeated runs, `SC-007`) in `cmd/difolio/main_test.go`
 
 **Checkpoint**: All 5 user stories (`US1`–`US5`) are complete, verified, and conform to `contracts/cli-contract.md`.
 
@@ -176,10 +176,10 @@ description: "Actionable, dependency-ordered implementation tasks for difolio (0
 
 **Purpose**: Cross-story edge-case hardening, performance verification, documentation, and full cross-platform release-readiness checks.
 
-- [ ] T054 [P] Add end-to-end edge-case regression suite covering blank pages, raster-only scanned pages, Portrait-vs.-Landscape and Letter-vs.-A4 spreads, multi-column academic layouts, and running headers/footers in `cmd/difolio/main_test.go`
-- [ ] T055 [P] Add performance benchmark tests verifying 20-page PDF comparison completes in `< 5s` and 200-page PDF completes cleanly within workstation memory bounds (`SC-009`) in `internal/diff/diff_test.go` and `cmd/difolio/main_test.go`
-- [ ] T056 [P] Write concise project documentation covering installation, CLI usage, palettes, exit codes, and architecture overview in `README.md`
-- [ ] T057 Run full verification checklist (`gofmt -l .`, `go vet ./...`, `go test -race ./...`, `CGO_ENABLED=0` cross-builds for Linux/macOS/Windows `amd64`/`arm64`) and execute end-to-end scenarios from `specs/001-semantic-pdf-diff/quickstart.md`
+- [X] T054 [P] Add end-to-end edge-case regression suite covering blank pages, raster-only scanned pages, Portrait-vs.-Landscape and Letter-vs.-A4 spreads, multi-column academic layouts, and running headers/footers in `cmd/difolio/main_test.go`
+- [X] T055 [P] Add performance benchmark tests verifying 20-page PDF comparison completes in `< 5s` and 200-page PDF completes cleanly within workstation memory bounds (`SC-009`) in `internal/diff/diff_test.go` and `cmd/difolio/main_test.go`
+- [X] T056 [P] Write concise project documentation covering installation, CLI usage, palettes, exit codes, and architecture overview in `README.md`
+- [X] T057 Run full verification checklist (`gofmt -l .`, `go vet ./...`, `go test -race ./...`, `CGO_ENABLED=0` cross-builds for Linux/macOS/Windows `amd64`/`arm64`) and execute end-to-end scenarios from `specs/001-semantic-pdf-diff/quickstart.md`
 
 ---
 
