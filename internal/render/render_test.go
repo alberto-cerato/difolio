@@ -166,7 +166,7 @@ func TestRenderPDF_SummaryLinksAndNoSummaryAndFeatures(t *testing.T) {
 	if strings.Contains(p2Str, "/GSModFill gs") {
 		t.Fatalf("spread 1 should not draw yellow macro modification fill (/GSModFill gs)")
 	}
-	for _, want := range []string{"/GSDelFill gs", "/GSAddFill gs", "/GSShift gs", "/GSConn gs", "IMG CHANGED", " c S Q"} {
+	for _, want := range []string{"/GSDelFill gs", "/GSAddFill gs", "/GSShift gs", "/GSConn gs", "IMG CHANGED", " c S Q", "(+) Tj", "(-) Tj", "[2.0 2.0] 0 d"} {
 		if !strings.Contains(p2Str, want) {
 			t.Fatalf("spread 1 stream missing expected operator %q", want)
 		}

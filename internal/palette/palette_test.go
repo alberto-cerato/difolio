@@ -18,8 +18,8 @@ func TestLookup(t *testing.T) {
 		wantErr   bool
 		wantGlyph string
 	}{
-		{name: "empty defaults to default", input: "", wantName: "default"},
-		{name: "explicit default", input: "default", wantName: "default"},
+		{name: "empty defaults to default", input: "", wantName: "default", wantGlyph: "+"},
+		{name: "explicit default", input: "default", wantName: "default", wantGlyph: "+"},
 		{name: "colorblind palette", input: "colorblind", wantName: "colorblind", wantGlyph: "+"},
 		{name: "case insensitive colorblind", input: "ColorBlind", wantName: "colorblind", wantGlyph: "+"},
 		{name: "invalid palette rejected", input: "neon", wantErr: true},
@@ -52,8 +52,11 @@ func TestPaletteValues(t *testing.T) {
 	if !almostEq(def.AdditionFill.Alpha, 0.22) || !almostEq(def.ModificationFill.Alpha, 0.15) || !almostEq(def.ConnectorStroke.Alpha, 0.35) {
 		t.Fatalf("unexpected default palette alphas: %+v", def)
 	}
-	if def.AdditionUnderline || def.ModificationMarginDash != 0 {
-		t.Fatalf("default palette should not enable colorblind cues: %+v", def)
+	if def.AdditionUnderline || def.AdditionMarginGlyph != "+" || def.DeletionMarginGlyph != "-" {
+		t.Fatalf("default palette should enable +/- glyphs without full addition underline: %+v", def)
+	}
+	if len(def.AssetDashPattern) != 2 || def.AssetDashPattern[0] != 2 || def.AssetDashPattern[1] != 2 {
+		t.Fatalf("default AssetDashPattern = %v, want [2 2]", def.AssetDashPattern)
 	}
 
 	cb := Colorblind()

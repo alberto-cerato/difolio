@@ -58,34 +58,37 @@ Modified lines avoid full-line yellow background fills to keep unchanged words c
 * **Right Page:** Highlight the specific replacement words using **Addition Fill** + a subtle bottom underline (`1pt` width) in **Addition Stroke**, paired with a solid `3pt` vertical bar in the outer right margin using **Addition Stroke**.
 
 ### 4.4 Non-Text / Visual Asset Diffs (Images, Charts, Vectors)
-* Compare embedded raster images (via perceptual/cryptographic hash and bounding box dimensions) and distinct vector drawing groups.
-* If an asset is modified, resized, added, or removed, draw a **dashed bounding box** (`1.5pt` width) around the asset in the **Asset Change Stroke** color, paired with a compact corner pill badge (`IMG CHANGED`, `IMG ADDED`, or `IMG REMOVED`).
+* Compare embedded raster images (via decoded visual digest and bounding box dimensions) and distinct vector drawing groups.
+* If an asset is modified, resized, added, or removed, draw a **dotted bounding box** (`1.5pt` width, `2pt` dot pattern) around the asset in the **Asset Change Stroke** color, paired with a compact corner pill badge (`IMG CHANGED`, `IMG ADDED`, or `IMG REMOVED`).
 
 ---
 
 ## 5. Color Palettes (`--palette` CLI Flag)
 
 ### 5.1 Standard Palette (`--palette default`)
-*Classic semantic Green / Red / Amber scheme.*
+*Classic semantic Green / Red / Purple scheme derived from GitHub Primer diff hues, reinforced with non-color margin glyphs (`+`/`-`) and `2pt` dotted asset outlines (WCAG 1.4.1).*
 
-| Semantic Role | Fill Color | Stroke / Margin / Line Color |
-| :--- | :--- | :--- |
-| **Addition** | `#2EA043` (`22%` opacity) | `#1A7F37` (`100%` opacity) |
-| **Deletion** | `#F85149` (`22%` opacity) | `#CF222E` (`100%` opacity) |
-| **Modification (Macro)** | `#D29922` (`15%` opacity) | `#9A6700` (`100%` opacity) |
-| **Asset Change** | *Transparent* | `#8250DF` (`100%` opacity) |
-| **Gutter Connector** | *Transparent* | `#6E7781` (`35%` opacity) |
+| Semantic Role | Fill Color | Stroke / Margin / Line Color | Non-Color Cue |
+| :--- | :--- | :--- | :--- |
+| **Addition** | `#2EA043` (`22%` opacity) | `#1A7F37` (`100%` opacity) | `+` margin glyph (+ bottom underline on modified words) |
+| **Deletion** | `#F85149` (`22%` opacity) | `#CF222E` (`100%` opacity) | Strikethrough + `-` margin glyph |
+| **Asset Change** | *Transparent* | `#8250DF` (`100%` opacity) | Dotted bounding box (`2pt` dot) |
+| **Gutter Connector** | *Transparent* | `#6E7781` (`35%` opacity) | Thin solid spline (`--show-connectors`) |
 
 ### 5.2 Color-Blind Safe Palette (`--palette colorblind`)
-*Okabe-Ito / Wong-derived Blue / Vermilion-Orange / Gold scheme (safe for Deuteranopia, Protanopia, and Tritanopia), reinforced with distinct geometric cues for non-color redundancy.*
+*Okabe–Ito / Bang Wong Blue / Vermilion-Orange / Reddish-Purple scheme (safe for Deuteranopia, Protanopia, and Tritanopia), reinforced with distinct geometric cues for non-color redundancy.*
+
+* **Primary Sources:**
+  * Masataka Okabe & Kei Ito, *"Color Universal Design (CUD) — How to make figures and presentations that are friendly to Colorblind people"* (2002 / 2008).
+  * Bang Wong, *"Points of view: Color blindness"*, *Nature Methods* 8, 441 (2011).
+  * W3C WCAG 2.1 Success Criterion 1.4.1 (*Use of Color*).
 
 | Semantic Role | Fill Color | Stroke / Margin / Line Color | Redundant Non-Color Cue |
 | :--- | :--- | :--- | :--- |
 | **Addition** | `#0072B2` (`22%` opacity) | `#004C7A` (`100%` opacity) | Solid underline + `+` margin glyph |
 | **Deletion** | `#D55E00` (`22%` opacity) | `#9E4200` (`100%` opacity) | Strikethrough + `-` margin glyph |
-| **Modification (Macro)** | `#F0E442` (`20%` opacity) | `#857500` (`100%` opacity) | Dashed margin bar (`3pt` dash) |
 | **Asset Change** | *Transparent* | `#CC79A7` (`100%` opacity) | Dotted bounding box (`2pt` dot) |
-| **Gutter Connector** | *Transparent* | `#57606A` (`40%` opacity) | Thin solid spline |
+| **Gutter Connector** | *Transparent* | `#57606A` (`40%` opacity) | Thin solid spline (`--show-connectors`) |
 
 ---
 

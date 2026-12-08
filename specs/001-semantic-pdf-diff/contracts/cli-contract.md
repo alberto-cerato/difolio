@@ -87,11 +87,11 @@ page_num  := [1-9][0-9]*
 - Highlight fills use multiply blend mode (`/BM /Multiply`) + palette alpha so underlying text stays 100% legible.
 
 ### Palette Specifications
-| Role | `--palette default` (Fill / Stroke) | `--palette colorblind` (Fill / Stroke / Redundant Cue) |
+| Role | `--palette default` (Fill / Stroke / Cue) | `--palette colorblind` (Fill / Stroke / Redundant Cue) |
 |---|---|---|
-| Addition | `#2EA043` 22% / `#1A7F37` 100% | `#0072B2` 22% / `#004C7A` 100% / solid underline + `+` margin glyph |
-| Deletion | `#F85149` 22% / `#CF222E` 100% | `#D55E00` 22% / `#9E4200` 100% / strikethrough + `-` margin glyph |
-| Modification (Word-Level) | Left: Deletion Fill + strikethrough + left margin bar; Right: Addition Fill + underline + right margin bar (no full-line yellow fill) | Left: Vermilion Deletion + `-` bar; Right: Blue Addition + underline + `+` bar |
-| Asset Change | Transparent / `#8250DF` 100% (`1.5pt` dashed) | Transparent / `#CC79A7` 100% / dotted bounding box (`2pt` dot) |
-| Gutter Connector | Transparent / `#6E7781` 35% (text-edge to text-edge across inner margins & gutter) | Transparent / `#57606A` 40% / thin solid spline (text-edge to text-edge) |
+| Addition | `#2EA043` 22% / `#1A7F37` 100% / `+` margin glyph | `#0072B2` 22% / `#004C7A` 100% / solid underline + `+` margin glyph |
+| Deletion | `#F85149` 22% / `#CF222E` 100% / strikethrough + `-` margin glyph | `#D55E00` 22% / `#9E4200` 100% / strikethrough + `-` margin glyph |
+| Modification (Word-Level) | Left: Deletion Fill + strikethrough + `-` bar; Right: Addition Fill + underline + `+` bar | Left: Vermilion Deletion + `-` bar; Right: Blue Addition + underline + `+` bar |
+| Asset Change | Transparent / `#8250DF` 100% / dotted bounding box (`2pt` dot) | Transparent / `#CC79A7` 100% / dotted bounding box (`2pt` dot) |
+| Gutter Connector | Transparent / `#6E7781` 35% (text-edge to text-edge via `--show-connectors`) | Transparent / `#57606A` 40% / thin solid spline (via `--show-connectors`) |
 | Shift (`--show-shifts`) | Transparent / `#8C959F` 30% (`1pt` dotted) | Transparent / `#8C959F` 30% (`1pt` dotted) |

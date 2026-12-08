@@ -51,7 +51,8 @@ type Palette struct {
 	AssetDashPattern       []float64
 }
 
-// Default returns the standard semantic Green / Red / Amber palette (--palette default).
+// Default returns the standard semantic Green / Red palette (--palette default),
+// paired with non-color margin glyphs (+/-) and 2pt dotted asset outlines.
 func Default() Palette {
 	return Palette{
 		Name:                   "default",
@@ -66,10 +67,10 @@ func Default() Palette {
 		ShiftStroke:            rgb(0x8C, 0x95, 0x9F, 0.30),
 		DividerStroke:          rgb(0xD0, 0xD7, 0xDE, 1.00),
 		AdditionUnderline:      false,
-		AdditionMarginGlyph:    "",
-		DeletionMarginGlyph:    "",
+		AdditionMarginGlyph:    "+",
+		DeletionMarginGlyph:    "-",
 		ModificationMarginDash: 0,
-		AssetDashPattern:       []float64{4, 3},
+		AssetDashPattern:       []float64{2, 2},
 	}
 }
 

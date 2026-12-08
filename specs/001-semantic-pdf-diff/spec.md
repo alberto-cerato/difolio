@@ -145,18 +145,16 @@ A user running `difolio` on Linux, macOS, or Windows—either interactively or i
 - **FR-015**: When `--no-summary` is provided, the tool MUST omit the Summary Cover Page so the output PDF contains only the comparison spreads.
 
 #### Color Palettes & Accessibility
-- **FR-016**: Under `--palette default` (the default), the tool MUST apply:
-  - Addition: fill `#2EA043` (`22%` opacity), stroke `#1A7F37` (`100%`).
-  - Deletion: fill `#F85149` (`22%` opacity), stroke `#CF222E` (`100%`).
-  - Modification (Macro): fill `#D29922` (`15%` opacity), stroke `#9A6700` (`100%`).
-  - Asset Change: transparent fill, stroke `#8250DF` (`100%`).
-  - Gutter Connector: transparent fill, stroke `#6E7781` (`35%`).
-- **FR-017**: Under `--palette colorblind`, the tool MUST apply the Okabe-Ito/Wong-derived scheme plus redundant non-color cues:
+- **FR-016**: Under `--palette default` (the default, derived from GitHub Primer semantic diff hues), the tool MUST apply:
+  - Addition: fill `#2EA043` (`22%` opacity), stroke `#1A7F37` (`100%`), plus `+` margin glyph.
+  - Deletion: fill `#F85149` (`22%` opacity), stroke `#CF222E` (`100%`), plus strikethrough and `-` margin glyph.
+  - Asset Change: transparent fill, stroke `#8250DF` (`100%`), plus dotted bounding box (`2pt` dot).
+  - Gutter Connector (`--show-connectors`): transparent fill, stroke `#6E7781` (`35%`).
+- **FR-017**: Under `--palette colorblind` (derived from Masataka Okabe & Kei Ito, *Color Universal Design*, 2002/2008; Bang Wong, *Points of view: Color blindness*, *Nature Methods* 8, 441, 2011; and WCAG 2.1 SC 1.4.1 *Use of Color*), the tool MUST apply:
   - Addition: fill `#0072B2` (`22%` opacity), stroke `#004C7A` (`100%`), plus solid underline and `+` margin glyph.
   - Deletion: fill `#D55E00` (`22%` opacity), stroke `#9E4200` (`100%`), plus strikethrough and `-` margin glyph.
-  - Modification (Macro): fill `#F0E442` (`20%` opacity), stroke `#857500` (`100%`), plus dashed margin bar (`3pt` dash).
   - Asset Change: transparent fill, stroke `#CC79A7` (`100%`), plus dotted bounding box (`2pt` dot).
-  - Gutter Connector: transparent fill, stroke `#57606A` (`40%`), plus thin solid spline.
+  - Gutter Connector (`--show-connectors`): transparent fill, stroke `#57606A` (`40%`), plus thin solid spline.
 
 #### CLI Interface, Portability & Scope Boundaries
 - **FR-018**: The tool MUST support the command interface `difolio <old.pdf> <new.pdf> [options]` with flags `-o`/`--output <path>` (default `diff.pdf`), `--palette <default|colorblind>` (default `default`), `--no-summary`, `--show-connectors`, `--show-shifts`, and `--pages <range>` (supporting single pages and inclusive ranges such as `1-5,8`).
