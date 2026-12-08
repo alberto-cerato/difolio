@@ -1,0 +1,197 @@
+// Package diff performs content-aware page alignment, document-wide semantic text diffing,
+// visual-asset diffing, and gutter connector calculation.
+package diff
+
+import (
+	"math"
+
+	"github.com/alberto-cerato/difolio/internal/model"
+)
+
+type pagePair struct {
+	kind    SpreadKind
+	oldPage *model.Page
+	newPage *model.Page
+}
+
+// alignPages performs weighted Needleman-Wunsch sequence alignment between oldPages and newPages.
+// It isolates mid-document or trailing insertions/deletions with placeholder spreads while
+// keeping edited pages in corresponding slots paired side-by-side.
+func alignPages(oldPages, newPages []model.Page) []pagePair {
+	m := len(oldPages)
+	n := len(newPages)
+	if m == 0 && n == 0 {
+		return nil
+	}
+
+	const gapPenalty = -0.15
+
+	// Precompute per-page token multisets and asset digests once.
+	oldSigs := make([]pageSignature, m)
+	for i := range oldPages {
+		oldSigs[i] = buildPageSignature(oldPages[i])
+	}
+	newSigs := make([]pageSignature, n)
+	for j := range newPages {
+		newSigs[j] = buildPageSignature(newPages[j])
+	}
+
+	// dp[i][j] = optimal alignment score for oldPages[:i] and newPages[:j].
+	dp := make([][]float64, m+1)
+	move := make([][]uint8, m+1) // 0=diag (pair), 1=up (delete old), 2=left (add new)
+	for i := 0; i <= m; i++ {
+		dp[i] = make([]float64, n+1)
+		move[i] = make([]uint8, n+1)
+	}
+
+	for i := 1; i <= m; i++ {
+		dp[i][0] = float64(i) * gapPenalty
+		move[i][0] = 1
+	}
+	for j := 1; j <= n; j++ {
+		dp[0][j] = float64(j) * gapPenalty
+		move[0][j] = 2
+	}
+
+	for i := 1; i <= m; i++ {
+		for j := 1; j <= n; j++ {
+			sim := pageSimilarity(oldSigs[i-1], newSigs[j-1])
+			// Tiny positional tie-breaker so identical repeated pages align monotonically.
+			posBonus := 1e-6 * (1.0 - math.Abs(float64(i)/float64(m)-float64(j)/float64(n)))
+			diag := dp[i-1][j-1] + sim + posBonus
+			del := dp[i-1][j] + gapPenalty
+			add := dp[i][j-1] + gapPenalty
+
+			best := diag
+			dir := uint8(0)
+			if del > best+1e-9 {
+				best = del
+				dir = 1
+			}
+			if add > best+1e-9 {
+				best = add
+				dir = 2
+			}
+			dp[i][j] = best
+			move[i][j] = dir
+		}
+	}
+
+	// Backtrack from (m, n) to (0, 0).
+	var rev []pagePair
+	i, j := m, n
+	for i > 0 || j > 0 {
+		switch move[i][j] {
+		case 0:
+			op := oldPages[i-1]
+			np := newPages[j-1]
+			rev = append(rev, pagePair{
+				kind:    SpreadPaired,
+				oldPage: &op,
+				newPage: &np,
+			})
+			i--
+			j--
+		case 1:
+			op := oldPages[i-1]
+			rev = append(rev, pagePair{
+				kind:    SpreadPageDeleted,
+				oldPage: &op,
+			})
+			i--
+		default:
+			np := newPages[j-1]
+			rev = append(rev, pagePair{
+				kind:    SpreadPageAdded,
+				newPage: &np,
+			})
+			j--
+		}
+	}
+
+	// Reverse into forward order.
+	for l, r := 0, len(rev)-1; l < r; l, r = l+1, r-1 {
+		rev[l], rev[r] = rev[r], rev[l]
+	}
+	return rev
+}
+
+type pageSignature struct {
+	words      map[string]int
+	wordCount  int
+	assets     map[string]int
+	assetCount int
+}
+
+func buildPageSignature(p model.Page) pageSignature {
+	sig := pageSignature{
+		words:  make(map[string]int),
+		assets: make(map[string]int),
+	}
+	for _, b := range p.Blocks {
+		for _, ln := range b.Lines {
+			for _, w := range ln.Words {
+				if w.Normalized == "" {
+					continue
+				}
+				sig.words[w.Normalized]++
+				sig.wordCount++
+			}
+		}
+	}
+	for _, a := range p.Assets {
+		if a.VisualDigest == "" {
+			continue
+		}
+		sig.assets[a.VisualDigest]++
+		sig.assetCount++
+	}
+	return sig
+}
+
+func pageSimilarity(a, b pageSignature) float64 {
+	hasTextA, hasTextB := a.wordCount > 0, b.wordCount > 0
+	hasAssetA, hasAssetB := a.assetCount > 0, b.assetCount > 0
+
+	if !hasTextA && !hasTextB && !hasAssetA && !hasAssetB {
+		return 1.0
+	}
+
+	textSim := 0.0
+	if hasTextA || hasTextB {
+		textSim = multisetDice(a.words, a.wordCount, b.words, b.wordCount)
+	}
+	assetSim := 0.0
+	if hasAssetA || hasAssetB {
+		assetSim = multisetDice(a.assets, a.assetCount, b.assets, b.assetCount)
+	}
+
+	switch {
+	case (hasTextA || hasTextB) && (hasAssetA || hasAssetB):
+		return 0.75*textSim + 0.25*assetSim
+	case hasTextA || hasTextB:
+		return textSim
+	default:
+		return assetSim
+	}
+}
+
+func multisetDice(a map[string]int, countA int, b map[string]int, countB int) float64 {
+	if countA+countB == 0 {
+		return 1.0
+	}
+	inter := 0
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	for k, ca := range a {
+		if cb, ok := b[k]; ok {
+			if ca < cb {
+				inter += ca
+			} else {
+				inter += cb
+			}
+		}
+	}
+	return 2.0 * float64(inter) / float64(countA+countB)
+}
