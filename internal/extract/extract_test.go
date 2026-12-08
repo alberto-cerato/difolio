@@ -12,6 +12,9 @@ import (
 
 	"github.com/alberto-cerato/difolio/internal/model"
 	"github.com/alberto-cerato/difolio/internal/testpdf"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
+	pdfmodel "github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 )
 
 func TestOpenContext_ErrorClassification(t *testing.T) {
@@ -119,6 +122,69 @@ end
 	got, _ := fi.decodeBytes([]byte{0x00, 0x01, 0x00, 0x02, 0x00, 0x10, 0x00, 0x11, 0x00, 0x12})
 	if got != "ABabc" {
 		t.Fatalf("decoded CMap = %q, want %q", got, "ABabc")
+	}
+}
+
+func TestParseToUnicodeCMap_DictionaryDelimitersDoNotHang(t *testing.T) {
+	// Real-world ToUnicode CMaps produced by LuaLaTeX, Chrome/Skia, and LibreOffice
+	// contain PostScript dictionary delimiters << ... >> inside /CIDSystemInfo.
+	cmap := []byte(`
+/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
+/CMapName /Adobe-Identity-UCS def
+/CMapType 2 def
+1 begincodespacerange
+<0000> <FFFF>
+endcodespacerange
+2 beginbfchar
+<0048> <0048>
+<0069> <0069>
+endbfchar
+1 beginbfrange
+<0021> <0021> [<0021>]
+endbfrange
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end
+`)
+	fi := loadFont(nil, nil)
+	parseToUnicodeCMap(cmap, fi)
+
+	got, _ := fi.decodeBytes([]byte{0x00, 0x48, 0x00, 0x69, 0x00, 0x21})
+	if got != "Hi!" {
+		t.Fatalf("decoded = %q, want %q", got, "Hi!")
+	}
+}
+
+func TestLoadFont_Type3FontMatrixScalesWidths(t *testing.T) {
+	// pdflatex Type 3 PK fonts define /FontMatrix (e.g. [0.012 0 0 0.012 0 0])
+	// whose /Widths entries are in glyph space, not 1/1000 of em.
+	conf := pdfmodel.NewStatelessConfiguration()
+	ctx, err := pdfcpu.CreateContextWithXRefTable(conf, &types.Dim{Width: 612, Height: 792})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fontDict := types.Dict{
+		"Type":       types.Name("Font"),
+		"Subtype":    types.Name("Type3"),
+		"Name":       types.Name("F37"),
+		"FontMatrix": types.Array{types.Float(0.012), types.Integer(0), types.Integer(0), types.Float(0.012), types.Integer(0), types.Integer(0)},
+		"FirstChar":  types.Integer(65),
+		"LastChar":   types.Integer(66),
+		"Widths":     types.Array{types.Integer(50), types.Integer(45)},
+	}
+	fi := loadFont(ctx.XRefTable, fontDict)
+	gotText, gotWidth := fi.decodeBytes([]byte("AB"))
+	if gotText != "AB" {
+		t.Fatalf("decoded text = %q, want %q", gotText, "AB")
+	}
+	// Expected width in thousandths of em: (50 + 45) * 0.012 * 1000 = 1140.0
+	wantWidth := 1140.0
+	if gotWidth < wantWidth-1 || gotWidth > wantWidth+1 {
+		t.Fatalf("Type 3 scaled width = %.2f, want %.2f (unscaled glyph width would be 95)", gotWidth, wantWidth)
 	}
 }
 

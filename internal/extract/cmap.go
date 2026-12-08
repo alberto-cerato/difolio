@@ -3,6 +3,7 @@ package extract
 import (
 	"bytes"
 	"encoding/hex"
+	"math"
 	"strings"
 	"unicode/utf16"
 
@@ -184,9 +185,23 @@ func loadSimpleWidths(xRef *pdfmodel.XRefTable, dict types.Dict, fi *fontInfo) {
 	if err != nil {
 		return
 	}
+	// ISO 32000-1 §9.6.5: Type 3 font widths are expressed in glyph space scaled by
+	// /FontMatrix rather than the implicit 1/1000 scale of Type 1/TrueType fonts.
+	// Normalize Type 3 widths to thousandths of text space so downstream layout math
+	// stays uniform across all font subtypes.
+	scale := 1.0
+	if st := dict.NameEntry("Subtype"); st != nil && *st == "Type3" {
+		if fmObj, ok := dict.Find("FontMatrix"); ok {
+			if fmArr, err := xRef.DereferenceArray(fmObj); err == nil && len(fmArr) >= 1 {
+				if a, ok := pdfNumber(fmArr[0]); ok && math.Abs(a) > 0 {
+					scale = math.Abs(a) * 1000.0
+				}
+			}
+		}
+	}
 	for i, item := range arr {
 		if w, ok := pdfNumber(item); ok {
-			fi.widths[uint32(firstChar+i)] = w
+			fi.widths[uint32(firstChar+i)] = w * scale
 		}
 	}
 }
@@ -331,6 +346,22 @@ func tokenizeCMap(data []byte) []string {
 			i++
 			continue
 		}
+		// PostScript dictionary delimiters << and >>.
+		if b == '<' && i+1 < n && data[i+1] == '<' {
+			out = append(out, "<<")
+			i += 2
+			continue
+		}
+		if b == '>' {
+			if i+1 < n && data[i+1] == '>' {
+				out = append(out, ">>")
+				i += 2
+			} else {
+				out = append(out, ">")
+				i++
+			}
+			continue
+		}
 		if b == '<' {
 			start := i
 			i++
@@ -343,6 +374,28 @@ func tokenizeCMap(data []byte) []string {
 			out = append(out, string(data[start:i]))
 			continue
 		}
+		if b == '(' {
+			start := i
+			i++
+			depth := 1
+			for i < n && depth > 0 {
+				switch data[i] {
+				case '\\':
+					i += 2
+					continue
+				case '(':
+					depth++
+				case ')':
+					depth--
+				}
+				i++
+			}
+			if i > n {
+				i = n
+			}
+			out = append(out, string(data[start:i]))
+			continue
+		}
 		if b == '[' || b == ']' {
 			out = append(out, string(b))
 			i++
@@ -351,9 +404,14 @@ func tokenizeCMap(data []byte) []string {
 		start := i
 		for i < n {
 			c := data[i]
-			if c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '<' || c == '>' || c == '[' || c == ']' || c == '%' {
+			if c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == 0 ||
+				c == '<' || c == '>' || c == '[' || c == ']' || c == '(' || c == ')' || c == '%' {
 				break
 			}
+			i++
+		}
+		if i == start {
+			// Guard against any unexpected delimiter so i strictly advances.
 			i++
 		}
 		out = append(out, string(data[start:i]))

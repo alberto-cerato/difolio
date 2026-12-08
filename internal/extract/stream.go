@@ -449,9 +449,6 @@ func (p *pageInterpreter) handleXObject(resources types.Dict, name string, state
 }
 
 func (p *pageInterpreter) resolveFont(resources types.Dict, key string) *fontInfo {
-	if fi, ok := p.fontCache[key]; ok {
-		return fi
-	}
 	if p.xRef == nil || resources == nil {
 		return loadFont(nil, nil)
 	}
@@ -467,9 +464,18 @@ func (p *pageInterpreter) resolveFont(resources types.Dict, key string) *fontInf
 	if !ok {
 		return loadFont(nil, nil)
 	}
-	fi := loadFont(p.xRef, fObj)
-	p.fontCache[key] = fi
-	return fi
+	// Cache by indirect PDF object number so nested Form XObjects that reuse the
+	// same resource name (e.g. /F1) never collide with page-level fonts.
+	if ir, ok := fObj.(types.IndirectRef); ok {
+		cacheKey := strconv.Itoa(ir.ObjectNumber.Value()) + ":" + strconv.Itoa(ir.GenerationNumber.Value())
+		if fi, ok := p.fontCache[cacheKey]; ok {
+			return fi
+		}
+		fi := loadFont(p.xRef, fObj)
+		p.fontCache[cacheKey] = fi
+		return fi
+	}
+	return loadFont(p.xRef, fObj)
 }
 
 // pdfPointToTopDown maps raw PDF user-space coordinates into canonical top-down page coordinates
