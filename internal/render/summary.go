@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/alberto-cerato/difolio/internal/diff"
@@ -241,37 +240,28 @@ func buildSummaryCoverPages(
 }
 
 func writeSummaryIssuesLink(dst *pdfmodel.XRefTable, stream *bytes.Buffer, rightX, titleY float64, issuesURL string) (*types.IndirectRef, error) {
+	// Exact Adobe Standard-14 Helvetica AFM widths at 9.5pt so the inline text link
+	// aligns flush with the right edge of the metadata box on the subtitle baseline.
 	const (
-		btnW = 126.0
-		btnH = 22.0
+		fontSize = 9.5
+		prefixW  = 61.266 // "Found a bug? "
+		linkW    = 65.978 // "Report an issue"
 	)
-	btnX := rightX - btnW
-	btnBot := titleY - 1.0
+	y := titleY - 18.0
+	linkX := rightX - linkW
+	prefixX := linkX - prefixW
 
-	// Compact clickable pill in the top-right header.
-	fmt.Fprintf(stream, "q 0.94 0.97 1.00 rg %.3f %.3f %.3f %.3f re f 0.6 w 0.72 0.82 0.94 RG %.3f %.3f %.3f %.3f re S ",
-		btnX, btnBot, btnW, btnH, btnX, btnBot, btnW, btnH)
-	fmt.Fprintf(stream, "BT /F2 9 Tf 0.04 0.35 0.65 rg 1 0 0 1 %.3f %.3f Tm (Report a bug / issue ->) Tj ET Q\n",
-		btnX+12.0, btnBot+7.5)
-
-	displayURL := strings.TrimPrefix(strings.TrimPrefix(issuesURL, "https://"), "http://")
-	urlW := float64(len(displayURL)) * 3.55
-	urlX := rightX - urlW
-	if urlX < btnX-40.0 {
-		urlX = btnX - 40.0
-	}
-	urlY := titleY - 18.0
-	fmt.Fprintf(stream, "q BT /F1 7.8 Tf 0.42 0.47 0.54 rg 1 0 0 1 %.3f %.3f Tm (%s) Tj ET Q\n",
-		urlX, urlY, escapePDFText(displayURL))
-
-	rectX1 := math.Min(btnX, urlX)
-	rectY1 := urlY - 3.0
-	rectY2 := btnBot + btnH
+	fmt.Fprintf(stream, "q BT /F1 %.1f Tf 0.45 0.50 0.56 rg 1 0 0 1 %.3f %.3f Tm (Found a bug? ) Tj ET ",
+		fontSize, prefixX, y)
+	fmt.Fprintf(stream, "BT /F1 %.1f Tf 0.04 0.35 0.65 rg 1 0 0 1 %.3f %.3f Tm (Report an issue) Tj ET ",
+		fontSize, linkX, y)
+	fmt.Fprintf(stream, "0.5 w 0.04 0.35 0.65 RG %.3f %.3f m %.3f %.3f l S Q\n",
+		linkX, y-1.8, rightX, y-1.8)
 
 	linkDict := types.Dict{
 		"Type":    types.Name("Annot"),
 		"Subtype": types.Name("Link"),
-		"Rect":    types.Array{types.Float(rectX1), types.Float(rectY1), types.Float(rightX), types.Float(rectY2)},
+		"Rect":    types.Array{types.Float(prefixX), types.Float(y - 3.5), types.Float(rightX), types.Float(y + 10.0)},
 		"Border":  types.Array{types.Integer(0), types.Integer(0), types.Integer(0)},
 		"A": types.Dict{
 			"Type": types.Name("Action"),
