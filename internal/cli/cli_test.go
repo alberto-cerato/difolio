@@ -18,6 +18,7 @@ func TestParseArgs(t *testing.T) {
 		args         []string
 		wantErr      bool
 		wantHelp     bool
+		wantVersion  bool
 		wantOut      string
 		wantPal      string
 		wantNoSum    bool
@@ -28,6 +29,16 @@ func TestParseArgs(t *testing.T) {
 			name:     "help flag exits cleanly",
 			args:     []string{"--help"},
 			wantHelp: true,
+		},
+		{
+			name:        "version flag exits cleanly",
+			args:        []string{"--version"},
+			wantVersion: true,
+		},
+		{
+			name:        "short version flag exits cleanly",
+			args:        []string{"-v"},
+			wantVersion: true,
 		},
 		{
 			name:    "defaults with two positional args",
@@ -73,10 +84,10 @@ func TestParseArgs(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ParseArgs(%v) unexpected error: %v", tc.args, err)
 			}
-			if cfg.ShowHelp != tc.wantHelp {
-				t.Fatalf("ShowHelp = %v, want %v", cfg.ShowHelp, tc.wantHelp)
+			if cfg.ShowHelp != tc.wantHelp || cfg.ShowVersion != tc.wantVersion {
+				t.Fatalf("ShowHelp=%v ShowVersion=%v, want %v %v", cfg.ShowHelp, cfg.ShowVersion, tc.wantHelp, tc.wantVersion)
 			}
-			if tc.wantHelp {
+			if tc.wantHelp || tc.wantVersion {
 				return
 			}
 			if cfg.OutputPath != tc.wantOut || cfg.Palette.Name != tc.wantPal ||
@@ -133,6 +144,12 @@ func TestRun_ExitCodesAndStreams(t *testing.T) {
 			args:       []string{"--help"},
 			wantCode:   ExitSuccess,
 			wantStdout: "Usage:",
+		},
+		{
+			name:       "version prints to stdout and exits 0",
+			args:       []string{"--version"},
+			wantCode:   ExitSuccess,
+			wantStdout: "difolio ",
 		},
 		{
 			name:     "valid diff exits 0",

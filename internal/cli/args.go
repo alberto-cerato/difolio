@@ -30,6 +30,7 @@ type Config struct {
 	GutterWidth    float64
 	ShiftThreshold float64
 	ShowHelp       bool
+	ShowVersion    bool
 }
 
 const usageText = `difolio — Semantic, layout-aware side-by-side PDF diff
@@ -49,6 +50,7 @@ Options:
       --show-shifts          Draw faint dotted outlines around shifted unchanged blocks
       --pages <range>        Page/spread subset filter, 1-based inclusive (e.g. "1-5,8")
   -h, --help                 Show this help message and exit
+  -v, --version              Show version information and exit
 
 Exit Codes:
   0  Success (comparison completed, regardless of whether diffs were found)
@@ -82,12 +84,13 @@ func ParseArgs(args []string) (Config, error) {
 	fs.BoolVar(&cfg.ShowShifts, "show-shifts", false, "show dotted boxes for shifted unchanged blocks")
 	fs.StringVar(&pagesRaw, "pages", "", "1-based inclusive page/spread range (e.g. 1-5,8)")
 	fs.BoolVarP(&cfg.ShowHelp, "help", "h", false, "show help")
+	fs.BoolVarP(&cfg.ShowVersion, "version", "v", false, "show version")
 
 	if err := fs.Parse(args); err != nil {
 		return Config{}, fmt.Errorf("%w: %v", ErrInvalidArgs, err)
 	}
 
-	if cfg.ShowHelp {
+	if cfg.ShowHelp || cfg.ShowVersion {
 		return cfg, nil
 	}
 

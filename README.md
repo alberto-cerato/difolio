@@ -16,7 +16,13 @@ Unlike pixel-based diff tools that flag entire pages when a single line shifts d
 
 ## Installation / Build
 
+Download a pre-built static binary from [GitHub Releases](https://github.com/alberto-cerato/difolio/releases), install via Go, or build from source:
+
 ```bash
+# Install via Go
+go install github.com/alberto-cerato/difolio/cmd/difolio@latest
+
+# Or build a portable static binary from source
 CGO_ENABLED=0 go build -o difolio ./cmd/difolio
 ```
 
@@ -37,6 +43,7 @@ difolio <old.pdf> <new.pdf> [options]
 | `--show-shifts` | `false` | Outline unchanged blocks shifted `> 4pt` or across pages |
 | `--pages <range>` | *(all)* | 1-based inclusive spread subset filter (e.g. `1-5,8`) |
 | `-h, --help` | `false` | Print usage help and exit `0` |
+| `-v, --version` | `false` | Print version information and exit `0` |
 
 ### Palettes & Design Sources
 

@@ -43,6 +43,10 @@ func RunWithClock(ctx context.Context, args []string, stdout, stderr io.Writer, 
 		WriteUsage(stdout)
 		return ExitSuccess
 	}
+	if cfg.ShowVersion {
+		fmt.Fprintln(stdout, VersionString())
+		return ExitSuccess
+	}
 
 	if err := execute(ctx, cfg, nowFn); err != nil {
 		fmt.Fprintf(stderr, "difolio: %v\n", err)

@@ -32,6 +32,7 @@ Providing fewer than 2 or more than 2 positional arguments MUST print a clear us
 | | `--show-shifts` | `bool` | `false` | Draw faint gray dotted outlines (`1pt`, `#8C959F`, `30%` opacity) around unchanged blocks shifted `> 4pt` or across pages. |
 | | `--pages` | `string` | *(all)* | 1-based inclusive page/spread subset filter (e.g., `1-5,8`). |
 | `-h` | `--help` | `bool` | `false` | Print usage help to `stdout` and exit with code `0`. |
+| `-v` | `--version` | `bool` | `false` | Print version information to `stdout` and exit with code `0`. |
 
 ---
 
