@@ -1,0 +1,91 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/alberto-cerato/difolio/internal/diff"
+	"github.com/alberto-cerato/difolio/internal/extract"
+	"github.com/alberto-cerato/difolio/internal/layout"
+	"github.com/alberto-cerato/difolio/internal/render"
+)
+
+const (
+	// ExitSuccess indicates the comparison completed cleanly.
+	ExitSuccess = 0
+	// ExitRuntimeError indicates a runtime or I/O error.
+	ExitRuntimeError = 1
+	// ExitInvalidArgs indicates invalid CLI arguments or flags.
+	ExitInvalidArgs = 2
+)
+
+// Run executes difolio with the provided CLI args and streams, returning the process exit code.
+func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	return RunWithClock(ctx, args, stdout, stderr, time.Now)
+}
+
+// RunWithClock executes difolio using an injectable clock for deterministic testing.
+func RunWithClock(ctx context.Context, args []string, stdout, stderr io.Writer, nowFn func() time.Time) int {
+	cfg, err := ParseArgs(args)
+	if err != nil {
+		if errors.Is(err, ErrInvalidArgs) {
+			fmt.Fprintf(stderr, "difolio: %v\nRun 'difolio --help' for usage.\n", err)
+			return ExitInvalidArgs
+		}
+		fmt.Fprintf(stderr, "difolio: %v\n", err)
+		return ExitRuntimeError
+	}
+
+	if cfg.ShowHelp {
+		WriteUsage(stdout)
+		return ExitSuccess
+	}
+
+	if err := execute(ctx, cfg, nowFn); err != nil {
+		fmt.Fprintf(stderr, "difolio: %v\n", err)
+		return ExitRuntimeError
+	}
+	return ExitSuccess
+}
+
+func execute(ctx context.Context, cfg Config, nowFn func() time.Time) error {
+	// Fail fast before expensive extraction if output path resolves to an input file or bad dir.
+	if err := render.ValidateOutputPath(cfg.OutputPath, cfg.OldPath, cfg.NewPath); err != nil {
+		return err
+	}
+
+	oldRaw, err := extract.ExtractDocument(ctx, cfg.OldPath, "old")
+	if err != nil {
+		return fmt.Errorf("read old pdf: %w", err)
+	}
+	newRaw, err := extract.ExtractDocument(ctx, cfg.NewPath, "new")
+	if err != nil {
+		return fmt.Errorf("read new pdf: %w", err)
+	}
+
+	oldDoc := layout.AnalyzeDocument(oldRaw, "old")
+	newDoc := layout.AnalyzeDocument(newRaw, "new")
+
+	result, err := diff.Compare(oldDoc, newDoc, diff.Options{
+		ShiftThreshold: cfg.ShiftThreshold,
+		PageRange:      cfg.PageRange,
+		Now:            nowFn,
+	})
+	if err != nil {
+		return fmt.Errorf("compare pdfs: %w", err)
+	}
+
+	renderOpts := render.Options{
+		NoSummary:    cfg.NoSummary,
+		NoConnectors: cfg.NoConnectors,
+		ShowShifts:   cfg.ShowShifts,
+		GutterWidth:  cfg.GutterWidth,
+	}
+	if err := render.RenderPDF(ctx, result, cfg.OldPath, cfg.NewPath, cfg.Palette, renderOpts, cfg.OutputPath); err != nil {
+		return fmt.Errorf("render comparison pdf: %w", err)
+	}
+	return nil
+}
