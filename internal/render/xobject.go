@@ -149,10 +149,10 @@ func (im *pageImporter) cloneObject(obj types.Object) (types.Object, error) {
 	}
 }
 
-func (im *pageImporter) cloneIndirectRef(ref types.IndirectRef) (*types.IndirectRef, error) {
+func (im *pageImporter) cloneIndirectRef(ref types.IndirectRef) (types.Object, error) {
 	srcNr := ref.ObjectNumber.Value()
 	if existing, ok := im.remap[srcNr]; ok {
-		return types.NewIndirectRef(existing.ObjectNumber.Value(), existing.GenerationNumber.Value()), nil
+		return *types.NewIndirectRef(existing.ObjectNumber.Value(), existing.GenerationNumber.Value()), nil
 	}
 
 	resolved, err := im.src.XRefTable.Dereference(ref)
@@ -177,7 +177,9 @@ func (im *pageImporter) cloneIndirectRef(ref types.IndirectRef) (*types.Indirect
 	if entry, ok := im.dst.Find(placeholderRef.ObjectNumber.Value()); ok && entry != nil {
 		entry.Object = cloned
 	}
-	return types.NewIndirectRef(placeholderRef.ObjectNumber.Value(), placeholderRef.GenerationNumber.Value()), nil
+	// Return types.IndirectRef by value: pdfcpu's serializer only writes value IndirectRefs,
+	// silently dropping *types.IndirectRef pointers inside Dicts and Arrays.
+	return *types.NewIndirectRef(placeholderRef.ObjectNumber.Value(), placeholderRef.GenerationNumber.Value()), nil
 }
 
 func (im *pageImporter) cloneDict(d types.Dict) (types.Dict, error) {

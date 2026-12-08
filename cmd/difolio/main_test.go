@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"image/color"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -76,17 +75,31 @@ func TestEndToEnd_IdenticalDocumentsAndDeterminism(t *testing.T) {
 		t.Fatalf("expected '0 changes found' on summary cover page")
 	}
 
-	// Repeated runs with identical clock and inputs must produce identical PDF content streams.
-	b1, err := os.ReadFile(out1)
-	if err != nil {
-		t.Fatal(err)
+	// Repeated runs with identical clock and inputs must produce identical decoded page streams.
+	pdfCtx2 := validatePDF(t, out2)
+	if pdfCtx.PageCount != pdfCtx2.PageCount {
+		t.Fatalf("non-deterministic page counts: %d vs %d", pdfCtx.PageCount, pdfCtx2.PageCount)
 	}
-	b2, err := os.ReadFile(out2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(b1) != len(b2) {
-		t.Fatalf("non-deterministic output sizes: %d vs %d", len(b1), len(b2))
+	for p := 1; p <= pdfCtx.PageCount; p++ {
+		d1, _, _, err := pdfCtx.PageDict(context.Background(), p, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d2, _, _, err := pdfCtx2.PageDict(context.Background(), p, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s1, err := pdfCtx.XRefTable.PageContent(d1, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s2, err := pdfCtx2.XRefTable.PageContent(d2, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(s1, s2) {
+			t.Fatalf("non-deterministic page %d content stream", p)
+		}
 	}
 }
 

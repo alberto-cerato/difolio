@@ -240,3 +240,86 @@ func TestValidateOutputPath_ProtectsInputsAndPreservesExistingOnError(t *testing
 		t.Fatalf("pre-existing output was corrupted on failure: got %q", string(got))
 	}
 }
+
+func TestRenderPDF_PreservesFormXObjectIndirectResources(t *testing.T) {
+	spec := testpdf.DocumentSpec{
+		Pages: []testpdf.PageSpec{
+			{
+				Width:  612,
+				Height: 792,
+				Texts: []testpdf.TextItem{
+					{X: 72, Y: 100, FontSize: 12, Text: "Visible source page text must retain its Font resource"},
+				},
+				Images: []testpdf.ImageItem{
+					{X: 100, Y: 200, Width: 100, Height: 60, PixelW: 8, PixelH: 8, Color: color.RGBA{R: 50, G: 100, B: 150, A: 255}},
+				},
+			},
+		},
+	}
+
+	outPath, _ := runPipeline(t, spec, spec, palette.Default(), Options{NoSummary: true})
+	pdfCtx, _, err := extract.OpenContext(context.Background(), outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, inh, err := pdfCtx.PageDict(context.Background(), 1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xobjObj, ok := inh.Resources.Find("XObject")
+	if !ok {
+		t.Fatalf("spread page missing /XObject resources")
+	}
+	xobjDict, err := pdfCtx.XRefTable.DereferenceDict(xobjObj)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, side := range []string{"LeftPage", "RightPage"} {
+		formObj, ok := xobjDict.Find(side)
+		if !ok {
+			t.Fatalf("spread missing %s Form XObject", side)
+		}
+		formSD, _, err := pdfCtx.XRefTable.DereferenceStreamDict(formObj)
+		if err != nil || formSD == nil {
+			t.Fatalf("dereference %s Form XObject failed: %v", side, err)
+		}
+		resObj, ok := formSD.Dict.Find("Resources")
+		if !ok {
+			t.Fatalf("%s Form XObject missing /Resources", side)
+		}
+		resDict, err := pdfCtx.XRefTable.DereferenceDict(resObj)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fontObj, ok := resDict.Find("Font")
+		if !ok {
+			t.Fatalf("%s Form XObject /Resources missing /Font", side)
+		}
+		fontDict, err := pdfCtx.XRefTable.DereferenceDict(fontObj)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(fontDict) == 0 {
+			t.Fatalf("%s Form XObject /Font dictionary is empty — indirect font references were dropped during cloning", side)
+		}
+		f1Obj, ok := fontDict.Find("F1")
+		if !ok {
+			t.Fatalf("%s Form XObject /Font missing /F1: %v", side, fontDict)
+		}
+		f1Dict, err := pdfCtx.XRefTable.DereferenceDict(f1Obj)
+		if err != nil || f1Dict == nil || f1Dict.NameEntry("BaseFont") == nil {
+			t.Fatalf("%s Form XObject /F1 did not resolve to a valid Font dict: err=%v dict=%v", side, err, f1Dict)
+		}
+
+		subXObj, ok := resDict.Find("XObject")
+		if !ok {
+			t.Fatalf("%s Form XObject /Resources missing nested /XObject for embedded image", side)
+		}
+		subXDict, err := pdfCtx.XRefTable.DereferenceDict(subXObj)
+		if err != nil || len(subXDict) == 0 {
+			t.Fatalf("%s Form XObject nested /XObject is empty — indirect image references were dropped", side)
+		}
+	}
+}
