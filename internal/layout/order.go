@@ -62,10 +62,27 @@ func buildOrderedBands(spans []model.TextSpan, pageWidth float64) []orderedBand 
 	}
 
 	// Partition words into vertical bands separated by full-width spanning lines
-	// (lines that cross one of the detected gutters).
+	// (lines that cross one of the detected gutters). Consecutive full-width rows
+	// are buffered together so multi-line paragraphs above/below tables or columns
+	// remain unified in a single band rather than fragmenting into 1-line blocks.
 	rawRows := groupBaselineRows(words, medianFS)
 	var result []orderedBand
+	var spanBuf []rawWord
 	var colBuf []rawWord
+
+	flushSpanBuf := func() {
+		if len(spanBuf) == 0 {
+			return
+		}
+		lines := clusterLines(spanBuf, medianFS)
+		if len(lines) > 0 {
+			result = append(result, orderedBand{
+				colIndex: 0,
+				lines:    lines,
+			})
+		}
+		spanBuf = spanBuf[:0]
+	}
 
 	flushColBuf := func() {
 		if len(colBuf) == 0 {
@@ -90,17 +107,13 @@ func buildOrderedBands(spans []model.TextSpan, pageWidth float64) []orderedBand 
 	for _, row := range rawRows {
 		if rowCrossesGutter(row, gutters, medianFS) {
 			flushColBuf()
-			lines := clusterLines(row, medianFS)
-			if len(lines) > 0 {
-				result = append(result, orderedBand{
-					colIndex: 0,
-					lines:    lines,
-				})
-			}
+			spanBuf = append(spanBuf, row...)
 		} else {
+			flushSpanBuf()
 			colBuf = append(colBuf, row...)
 		}
 	}
+	flushSpanBuf()
 	flushColBuf()
 	return result
 }
@@ -248,27 +261,83 @@ func detectColumnGutters(words []rawWord, pageWidth, medianFS float64) []float64
 	occ := make([]int, bins)
 	multiSegRows := 0
 	for _, row := range rows {
-		// Merge words on the row that are closer than 2.0*medianFS into horizontal segments.
-		segs := rowSegments(row, medianFS*2.0)
+		// Merge words on the row using the row's own font size so wide-tracked titles
+		// stay single-segment while standard LaTeX two-column gutters (\columnsep = 10pt)
+		// remain cleanly separated.
+		rowFS := math.Max(medianFS, rowMaxFontSize(row))
+		segs := rowSegments(row, rowFS*0.95)
 		if len(segs) < 2 {
 			continue
 		}
 		multiSegRows++
 		for _, seg := range segs {
-			x0 := clampInt(int(math.Floor(seg.X)), 0, bins-1)
-			x1 := clampInt(int(math.Ceil(seg.Right())), 0, bins-1)
-			for x := x0; x <= x1; x++ {
-				occ[x]++
-			}
+			markOccupancy(occ, seg)
 		}
 	}
 
-	// Require at least 3 multi-column rows to declare column gutters.
-	if multiSegRows < 3 {
-		return nil
+	if multiSegRows >= 3 {
+		if gutters := extractGuttersFromOccupancy(occ, words, pageWidth, medianFS); len(gutters) > 0 {
+			return gutters
+		}
 	}
 
-	minGutterW := math.Max(12.0, medianFS*1.5)
+	// Fallback: project column-width segments when staggered baselines (e.g. figures
+	// in one column of a two-column paper) or left-only multi-segment rows (numbered
+	// section headings) yield no interior gutter in the primary pass.
+	for i := range occ {
+		occ[i] = 0
+	}
+	midX := pageWidth * 0.5
+	leftRows, rightRows := 0, 0
+	leftMinY, leftMaxY := math.Inf(1), math.Inf(-1)
+	rightMinY, rightMaxY := math.Inf(1), math.Inf(-1)
+	for _, row := range rows {
+		rowFS := math.Max(medianFS, rowMaxFontSize(row))
+		segs := rowSegments(row, rowFS*0.95)
+		for _, seg := range segs {
+			if seg.Width > pageWidth*0.52 {
+				continue
+			}
+			// Ignore centered narrow lines (titles, page numbers) that cross the page center.
+			if seg.X < midX && seg.Right() > midX {
+				continue
+			}
+			markOccupancy(occ, seg)
+			if seg.Right() <= midX {
+				leftRows++
+				leftMinY = math.Min(leftMinY, seg.Y)
+				leftMaxY = math.Max(leftMaxY, seg.Bottom())
+			} else if seg.X >= midX {
+				rightRows++
+				rightMinY = math.Min(rightMinY, seg.Y)
+				rightMaxY = math.Max(rightMaxY, seg.Bottom())
+			}
+		}
+	}
+	yOverlap := math.Min(leftMaxY, rightMaxY) - math.Max(leftMinY, rightMinY)
+	if leftRows < 3 || rightRows < 2 || yOverlap <= 0 {
+		return nil
+	}
+	return extractGuttersFromOccupancy(occ, words, pageWidth, medianFS)
+}
+
+func markOccupancy(occ []int, seg model.Rect) {
+	bins := len(occ)
+	// Use half-open [x0, x1) rounded bins so narrow 10pt LaTeX column gutters do not
+	// lose 2-3pt to Floor/Ceil inclusive endpoint expansion.
+	x0 := clampInt(int(math.Round(seg.X)), 0, bins)
+	x1 := clampInt(int(math.Round(seg.Right())), 0, bins)
+	if x1 <= x0 && x0 < bins {
+		x1 = x0 + 1
+	}
+	for x := x0; x < x1; x++ {
+		occ[x]++
+	}
+}
+
+func extractGuttersFromOccupancy(occ []int, words []rawWord, pageWidth, medianFS float64) []float64 {
+	bins := len(occ)
+	minGutterW := math.Max(8.5, medianFS*0.85)
 	minMargin := pageWidth * 0.15
 	maxMargin := pageWidth * 0.85
 
@@ -330,8 +399,19 @@ func hasContentOnBothSides(words []rawWord, x float64) bool {
 	return left >= 3 && right >= 3
 }
 
+func rowMaxFontSize(row []rawWord) float64 {
+	maxFS := 0.0
+	for _, w := range row {
+		if w.fontSize > maxFS {
+			maxFS = w.fontSize
+		}
+	}
+	return maxFS
+}
+
 func rowCrossesGutter(row []rawWord, gutters []float64, medianFS float64) bool {
-	segs := rowSegments(row, medianFS*2.0)
+	rowFS := math.Max(medianFS, rowMaxFontSize(row))
+	segs := rowSegments(row, rowFS*0.95)
 	for _, seg := range segs {
 		for _, gx := range gutters {
 			if seg.X < gx && seg.Right() > gx {
