@@ -20,6 +20,7 @@ func buildSummaryCoverPage(
 	pagesRef *types.IndirectRef,
 	fontRegRef *types.IndirectRef,
 	fontBoldRef *types.IndirectRef,
+	extGStates map[string]*types.IndirectRef,
 	result diff.DiffResult,
 	spreadRefs []*types.IndirectRef,
 	coverW, coverH float64,
@@ -96,8 +97,18 @@ func buildSummaryCoverPage(
 			cx+14, cardBot+9, escapePDFText(c.label))
 	}
 
+	// Compact Visual Legend strip explaining highlights, margin bars, asset boxes, and gutter connectors.
+	cursorY = cardBot - 22.0
+	fmt.Fprintf(&stream, "q BT /F2 11 Tf 0.12 0.16 0.22 rg 1 0 0 1 %.3f %.3f Tm (Visual Legend) Tj ET Q\n", margin, cursorY)
+	cursorY -= 8.0
+	legendH := 44.0
+	legendBot := cursorY - legendH
+	fmt.Fprintf(&stream, "q 0.98 0.985 0.99 rg %.3f %.3f %.3f %.3f re f 0.6 w 0.85 0.88 0.91 RG %.3f %.3f %.3f %.3f re S Q\n",
+		margin, legendBot, contentW, legendH, margin, legendBot, contentW, legendH)
+	drawSummaryLegend(&stream, margin+10.0, legendBot, contentW-20.0, legendH, pal)
+
 	// Interactive Change Index section.
-	cursorY = cardBot - 28.0
+	cursorY = legendBot - 24.0
 	fmt.Fprintf(&stream, "q BT /F2 12 Tf 0.12 0.16 0.22 rg 1 0 0 1 %.3f %.3f Tm (Interactive Change Index) Tj ET Q\n", margin, cursorY)
 
 	var annotRefs types.Array
@@ -132,12 +143,15 @@ func buildSummaryCoverPage(
 		if maxRows < 1 {
 			maxRows = 1
 		}
+		if len(changed) > maxRows && maxRows > 1 {
+			maxRows--
+		}
 
 		for idx, item := range changed {
 			if idx >= maxRows {
 				rem := len(changed) - maxRows
 				fmt.Fprintf(&stream, "q BT /F1 9 Tf 0.45 0.50 0.56 rg 1 0 0 1 %.3f %.3f Tm (... and %d more changed spreads) Tj ET Q\n",
-					margin+8, margin+8, rem)
+					margin+8, cursorY-9, rem)
 				break
 			}
 
@@ -188,6 +202,11 @@ func buildSummaryCoverPage(
 		return nil, fmt.Errorf("register summary content stream: %w", err)
 	}
 
+	gsDict := types.Dict{}
+	for name, ref := range extGStates {
+		gsDict[name] = *ref
+	}
+
 	pageDict := types.Dict{
 		"Type":     types.Name("Page"),
 		"Parent":   *pagesRef,
@@ -197,6 +216,7 @@ func buildSummaryCoverPage(
 				"F1": *fontRegRef,
 				"F2": *fontBoldRef,
 			},
+			"ExtGState": gsDict,
 		},
 		"Contents": *contentRef,
 	}
@@ -209,6 +229,70 @@ func buildSummaryCoverPage(
 		return nil, fmt.Errorf("register summary cover page: %w", err)
 	}
 	return pageRef, nil
+}
+
+func drawSummaryLegend(w *bytes.Buffer, x, y, width, height float64, pal palette.Palette) {
+	colW := width / 5.0
+	swW := 26.0
+	swH := 13.0
+	swY := y + height - 20.0
+	titleY := swY + 3.0
+	subY := y + 8.0
+
+	// 1. Addition
+	c0 := x
+	fmt.Fprintf(w, "q /GSAddFill gs %.4f %.4f %.4f rg %.3f %.3f %.3f %.3f re f Q\n",
+		pal.AdditionFill.R, pal.AdditionFill.G, pal.AdditionFill.B, c0, swY, swW, swH)
+	if pal.AdditionUnderline {
+		fmt.Fprintf(w, "q 1 w %.4f %.4f %.4f RG %.3f %.3f m %.3f %.3f l S Q\n",
+			pal.AdditionStroke.R, pal.AdditionStroke.G, pal.AdditionStroke.B, c0, swY, c0+swW, swY)
+	}
+	fmt.Fprintf(w, "q %.4f %.4f %.4f rg %.3f %.3f 3 %.3f re f Q\n",
+		pal.AdditionStroke.R, pal.AdditionStroke.G, pal.AdditionStroke.B, c0+swW+2.5, swY, swH)
+	fmt.Fprintf(w, "q BT /F2 9 Tf 0.14 0.18 0.24 rg 1 0 0 1 %.3f %.3f Tm (Addition) Tj ET ", c0+swW+10, titleY)
+	fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (New text + right margin bar) Tj ET Q\n", c0, subY)
+
+	// 2. Deletion
+	c1 := x + colW
+	fmt.Fprintf(w, "q %.4f %.4f %.4f rg %.3f %.3f 3 %.3f re f Q\n",
+		pal.DeletionStroke.R, pal.DeletionStroke.G, pal.DeletionStroke.B, c1, swY, swH)
+	fmt.Fprintf(w, "q /GSDelFill gs %.4f %.4f %.4f rg %.3f %.3f %.3f %.3f re f Q\n",
+		pal.DeletionFill.R, pal.DeletionFill.G, pal.DeletionFill.B, c1+5.5, swY, swW, swH)
+	fmt.Fprintf(w, "q 1 w %.4f %.4f %.4f RG %.3f %.3f m %.3f %.3f l S Q\n",
+		pal.DeletionStroke.R, pal.DeletionStroke.G, pal.DeletionStroke.B, c1+5.5, swY+swH/2.0, c1+5.5+swW, swY+swH/2.0)
+	fmt.Fprintf(w, "q BT /F2 9 Tf 0.14 0.18 0.24 rg 1 0 0 1 %.3f %.3f Tm (Deletion) Tj ET ", c1+swW+12, titleY)
+	fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Left bar + strike + right caret) Tj ET Q\n", c1, subY)
+
+	// 3. Modification (Macro + Micro)
+	c2 := x + 2*colW
+	if pal.ModificationMarginDash > 0 {
+		fmt.Fprintf(w, "q 3 w [%.1f %.1f] 0 d %.4f %.4f %.4f RG %.3f %.3f m %.3f %.3f l S Q\n",
+			pal.ModificationMarginDash, pal.ModificationMarginDash,
+			pal.ModificationStroke.R, pal.ModificationStroke.G, pal.ModificationStroke.B, c2+1.5, swY, c2+1.5, swY+swH)
+	} else {
+		fmt.Fprintf(w, "q %.4f %.4f %.4f rg %.3f %.3f 3 %.3f re f Q\n",
+			pal.ModificationStroke.R, pal.ModificationStroke.G, pal.ModificationStroke.B, c2, swY, swH)
+	}
+	fmt.Fprintf(w, "q /GSModFill gs %.4f %.4f %.4f rg %.3f %.3f %.3f %.3f re f Q\n",
+		pal.ModificationFill.R, pal.ModificationFill.G, pal.ModificationFill.B, c2+5.5, swY, swW, swH)
+	fmt.Fprintf(w, "q BT /F2 9 Tf 0.14 0.18 0.24 rg 1 0 0 1 %.3f %.3f Tm (Modification) Tj ET ", c2+swW+12, titleY)
+	fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Edited line + word-level diff) Tj ET Q\n", c2, subY)
+
+	// 4. Visual Asset Change
+	c3 := x + 3*colW
+	dash := formatDash(pal.AssetDashPattern)
+	fmt.Fprintf(w, "q 1.5 w %s %.4f %.4f %.4f RG %.3f %.3f %.3f %.3f re S Q\n",
+		dash, pal.AssetStroke.R, pal.AssetStroke.G, pal.AssetStroke.B, c3+1, swY+1, swW-2, swH-2)
+	fmt.Fprintf(w, "q BT /F2 9 Tf 0.14 0.18 0.24 rg 1 0 0 1 %.3f %.3f Tm (Visual Asset) Tj ET ", c3+swW+8, titleY)
+	fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Image / vector diff + badge) Tj ET Q\n", c3, subY)
+
+	// 5. Gutter Connector
+	c4 := x + 4*colW
+	fmt.Fprintf(w, "q /GSConn gs 1.2 w %.4f %.4f %.4f RG %.3f %.3f m %.3f %.3f %.3f %.3f %.3f %.3f c S Q\n",
+		pal.ConnectorStroke.R, pal.ConnectorStroke.G, pal.ConnectorStroke.B,
+		c4, swY+swH-2, c4+swW*0.4, swY+swH-2, c4+swW*0.6, swY+2, c4+swW, swY+2)
+	fmt.Fprintf(w, "q BT /F2 9 Tf 0.14 0.18 0.24 rg 1 0 0 1 %.3f %.3f Tm (Connector) Tj ET ", c4+swW+8, titleY)
+	fmt.Fprintf(w, "BT /F1 7.8 Tf 0.40 0.45 0.52 rg 1 0 0 1 %.3f %.3f Tm (Links blocks across gutter) Tj ET Q\n", c4, subY)
 }
 
 func wOr(b *bytes.Buffer) *bytes.Buffer {

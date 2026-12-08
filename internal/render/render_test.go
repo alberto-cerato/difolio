@@ -119,10 +119,17 @@ func TestRenderPDF_SummaryLinksAndNoSummaryAndFeatures(t *testing.T) {
 		t.Fatalf("default output PageCount = %d, want 3", pdfCtx.PageCount)
 	}
 
-	// Verify Page 1 has clickable /Subtype /Link annotations targeting Spread 1 & Spread 2.
+	// Verify Page 1 includes the Visual Legend and clickable /Subtype /Link annotations targeting Spread 1 & Spread 2.
 	p1Dict, _, _, err := pdfCtx.PageDict(context.Background(), 1, true)
 	if err != nil {
 		t.Fatal(err)
+	}
+	p1Bytes, err := pdfCtx.XRefTable.PageContent(p1Dict, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(p1Bytes), "Visual Legend") {
+		t.Fatalf("Summary Cover Page missing Visual Legend section")
 	}
 	annotsObj, ok := p1Dict.Find("Annots")
 	if !ok {
