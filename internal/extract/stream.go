@@ -83,6 +83,7 @@ type streamToken struct {
 type pathAccumulator struct {
 	points   []model.Point
 	segments int
+	hasCurve bool
 	curX     float64
 	curY     float64
 	startX   float64
@@ -93,6 +94,7 @@ type pathAccumulator struct {
 func (p *pathAccumulator) reset() {
 	p.points = p.points[:0]
 	p.segments = 0
+	p.hasCurve = false
 	p.hasPoint = false
 }
 
@@ -119,7 +121,7 @@ func parsePageContent(xRef *pdfmodel.XRefTable, resources types.Dict, content []
 		fontCache: make(map[string]*fontInfo),
 	}
 	interp.execStream(resources, content, defaultGState(), 0)
-	assets := finalizeAssets(interp.images, interp.paths, page, side)
+	assets := finalizeAssets(interp.images, interp.paths, interp.spans, page, side)
 	return interp.spans, assets
 }
 
@@ -288,6 +290,7 @@ func (p *pageInterpreter) execStream(resources types.Dict, content []byte, initi
 				x, y := opNum(operands, 4), opNum(operands, 5)
 				curPath.curX, curPath.curY = x, y
 				curPath.segments++
+				curPath.hasCurve = true
 				curPath.addPt(state.ctm.apply(x, y))
 			}
 		case "v", "y":
@@ -296,6 +299,7 @@ func (p *pageInterpreter) execStream(resources types.Dict, content []byte, initi
 				x, y := opNum(operands, 2), opNum(operands, 3)
 				curPath.curX, curPath.curY = x, y
 				curPath.segments++
+				curPath.hasCurve = true
 				curPath.addPt(state.ctm.apply(x, y))
 			}
 		case "re":

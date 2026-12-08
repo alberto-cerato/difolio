@@ -23,6 +23,9 @@ func AnalyzeDocument(doc model.Document, side string) model.Document {
 }
 
 // AnalyzePage reconstructs column-aware reading order and semantic TextBlocks for a single page.
+// Text spans that fall inside extracted VisualAsset bounding boxes (such as labels inside vector
+// diagrams or overlaid on images) are excluded from prose diffing so IMG ADDED / IMG REMOVED
+// figures never receive body-text highlights or strikethroughs.
 func AnalyzePage(page model.Page, side string) model.Page {
 	out := page
 	if len(page.Spans) == 0 {
@@ -30,7 +33,13 @@ func AnalyzePage(page model.Page, side string) model.Page {
 		return out
 	}
 
-	bands := buildOrderedBands(page.Spans, page.Width)
+	proseSpans := filterSpansOutsideAssets(page.Spans, page.Assets)
+	if len(proseSpans) == 0 {
+		out.Blocks = nil
+		return out
+	}
+
+	bands := buildOrderedBands(proseSpans, page.Width)
 	if len(bands) == 0 {
 		out.Blocks = nil
 		return out
@@ -47,6 +56,37 @@ func AnalyzePage(page model.Page, side string) model.Page {
 	}
 	out.Blocks = blocks
 	return out
+}
+
+func filterSpansOutsideAssets(spans []model.TextSpan, assets []model.VisualAsset) []model.TextSpan {
+	if len(assets) == 0 {
+		return spans
+	}
+	out := make([]model.TextSpan, 0, len(spans))
+	for _, sp := range spans {
+		if isSpanInsideAnyAsset(sp, assets) {
+			continue
+		}
+		out = append(out, sp)
+	}
+	return out
+}
+
+func isSpanInsideAnyAsset(sp model.TextSpan, assets []model.VisualAsset) bool {
+	if sp.BBox.IsEmpty() {
+		return false
+	}
+	c := sp.BBox.Center()
+	for _, a := range assets {
+		if a.BBox.IsEmpty() {
+			continue
+		}
+		exp := a.BBox.Expand(2.0)
+		if c.X >= exp.X && c.X <= exp.Right() && c.Y >= exp.Y && c.Y <= exp.Bottom() {
+			return true
+		}
+	}
+	return false
 }
 
 func groupLinesIntoBlocks(lines []model.TextLine, colIndex, pageNumber int) []model.TextBlock {

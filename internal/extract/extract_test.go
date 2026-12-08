@@ -203,3 +203,63 @@ func TestExtractAssets_LosslessRecompressionVsVisualChangeAndDecorations(t *test
 		t.Fatalf("expected 1 clustered vector chart (hairline + page frame filtered), got %d: %+v", len(vecsA), vecsA)
 	}
 }
+
+func TestExtractAssets_TableCellFillsWithEmbeddedImageAndNestedFrames(t *testing.T) {
+	dir := t.TempDir()
+
+	// Table with adjacent unstroked cell background fills, text inside cells, and a raster image inside cell 1.
+	tableCellFills := []testpdf.PathItem{
+		{RawOps: "1 g 100 500 m 170 500 l 170 670 l 100 670 l f"},
+		{RawOps: "0.96 g 170 500 m 270 500 l 270 585 l 170 585 l f"},
+		{RawOps: "0.96 g 170 585 m 270 585 l 270 670 l 170 670 l f"},
+		{RawOps: "1 g 270 500 m 500 500 l 500 585 l 270 585 l f"},
+		{RawOps: "1 g 270 585 m 500 585 l 500 670 l 270 670 l f"},
+	}
+	// Plus a genuine stroked outer frame with a disconnected inner stroked diagram (> 8pt inset):
+	// both must merge into ONE single VectorGroup rather than producing a box inside a box.
+	nestedDiagram := []testpdf.PathItem{
+		{RawOps: "0.8 w 100 100 200 120 re S"},
+		{RawOps: "0.8 w 140 130 50 40 re S 200 130 50 40 re S"},
+	}
+
+	pdfPath, err := testpdf.WriteFile(dir, "table_and_nested.pdf", testpdf.DocumentSpec{
+		Pages: []testpdf.PageSpec{
+			{
+				Width:  612,
+				Height: 792,
+				Paths:  append(tableCellFills, nestedDiagram...),
+				Texts: []testpdf.TextItem{
+					{X: 180, Y: 250, FontSize: 10, Text: "Utilizzatore"},
+					{X: 280, Y: 250, FontSize: 10, Text: "Ex Dipendente"},
+				},
+				Images: []testpdf.ImageItem{
+					{X: 115, Y: 180, Width: 30, Height: 60, PixelW: 12, PixelH: 12, Color: color.RGBA{R: 180, G: 60, B: 60, A: 255}},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	doc, err := ExtractDocument(context.Background(), pdfPath, "old")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var rasters, vectors int
+	for _, a := range doc.Pages[0].Assets {
+		switch a.Kind {
+		case model.AssetRasterImage:
+			rasters++
+		case model.AssetVectorGroup:
+			vectors++
+		}
+	}
+	if rasters != 1 {
+		t.Fatalf("expected 1 raster image, got %d", rasters)
+	}
+	if vectors != 1 {
+		t.Fatalf("expected 1 unified vector diagram (table fills excluded, nested diagram merged), got %d: %+v", vectors, doc.Pages[0].Assets)
+	}
+}

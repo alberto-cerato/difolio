@@ -10,6 +10,7 @@ import (
 	_ "image/png"
 	"math"
 	"sort"
+	"strings"
 
 	"github.com/alberto-cerato/difolio/internal/model"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
@@ -18,6 +19,7 @@ import (
 type paintedPath struct {
 	bbox        model.Rect
 	segments    int
+	hasCurve    bool
 	op          string
 	strokeColor string
 	fillColor   string
@@ -116,6 +118,7 @@ func (p *pageInterpreter) recordPaintedPath(acc pathAccumulator, op, strokeColor
 	p.paths = append(p.paths, paintedPath{
 		bbox:        bbox,
 		segments:    acc.segments,
+		hasCurve:    acc.hasCurve,
 		op:          op,
 		strokeColor: strokeColor,
 		fillColor:   fillColor,
@@ -181,8 +184,9 @@ func colorSpaceName(sd *types.StreamDict) string {
 }
 
 // finalizeAssets filters trivial rules/borders, clusters non-trivial vector paths into
-// contiguous VisualAssets via Union-Find, and assigns deterministic IDs.
-func finalizeAssets(images []model.VisualAsset, paths []paintedPath, page model.Page, side string) []model.VisualAsset {
+// contiguous VisualAssets via Union-Find, folds interior diagram text labels into each
+// vector group's VisualDigest, and assigns deterministic IDs.
+func finalizeAssets(images []model.VisualAsset, paths []paintedPath, spans []model.TextSpan, page model.Page, side string) []model.VisualAsset {
 	const proximityMargin = 8.0
 
 	// Filter out hairline dividers and full-page decorative border frames.
@@ -250,11 +254,23 @@ func finalizeAssets(images []model.VisualAsset, paths []paintedPath, page model.
 		if union.Width < 6 && union.Height < 6 {
 			continue
 		}
+		interior := spansInsideRect(spans, union)
+		hasEnclosedImage := containsAnyImage(union, images)
+		// A single simple rectangle framing text or an image (e.g., a bordered footer box,
+		// shaded code block, or photo border) is not a standalone vector diagram.
+		if len(cluster) == 1 && !cluster[0].hasCurve && cluster[0].segments <= 4 && (len(interior) > 0 || hasEnclosedImage) {
+			continue
+		}
+		// Adjacent unstroked axis-aligned fill rectangles enclosing text or images are table
+		// cell background shading rather than a vector diagram.
+		if isBackgroundRectShading(cluster) && (len(interior) > 0 || hasEnclosedImage) {
+			continue
+		}
 		assets = append(assets, model.VisualAsset{
 			PageNumber:   page.Number,
 			Kind:         model.AssetVectorGroup,
 			BBox:         union,
-			VisualDigest: vectorClusterDigest(cluster, union),
+			VisualDigest: vectorClusterDigest(cluster, union, interior),
 		})
 	}
 
@@ -288,7 +304,57 @@ func isTrivialDecoration(vp paintedPath, pageW, pageH float64) bool {
 	return false
 }
 
-func vectorClusterDigest(cluster []paintedPath, union model.Rect) string {
+func isBackgroundRectShading(cluster []paintedPath) bool {
+	if len(cluster) == 0 {
+		return false
+	}
+	for _, vp := range cluster {
+		if vp.hasCurve || vp.segments > 4 {
+			return false
+		}
+		if vp.op != "f" && vp.op != "F" && vp.op != "f*" {
+			return false
+		}
+	}
+	return true
+}
+
+func containsAnyImage(box model.Rect, images []model.VisualAsset) bool {
+	if box.IsEmpty() || len(images) == 0 {
+		return false
+	}
+	expanded := box.Expand(2.0)
+	for _, img := range images {
+		if img.BBox.IsEmpty() {
+			continue
+		}
+		c := img.BBox.Center()
+		if c.X >= expanded.X && c.X <= expanded.Right() && c.Y >= expanded.Y && c.Y <= expanded.Bottom() {
+			return true
+		}
+	}
+	return false
+}
+
+func spansInsideRect(spans []model.TextSpan, box model.Rect) []model.TextSpan {
+	if box.IsEmpty() || len(spans) == 0 {
+		return nil
+	}
+	expanded := box.Expand(2.0)
+	var out []model.TextSpan
+	for _, sp := range spans {
+		if sp.BBox.IsEmpty() || strings.TrimSpace(sp.Text) == "" {
+			continue
+		}
+		c := sp.BBox.Center()
+		if c.X >= expanded.X && c.X <= expanded.Right() && c.Y >= expanded.Y && c.Y <= expanded.Bottom() {
+			out = append(out, sp)
+		}
+	}
+	return out
+}
+
+func vectorClusterDigest(cluster []paintedPath, union model.Rect, interiorSpans []model.TextSpan) string {
 	// Sort paths inside the cluster relative to the cluster origin so shifted identical
 	// vector diagrams produce identical digests.
 	type relPath struct {
@@ -326,6 +392,36 @@ func vectorClusterDigest(cluster []paintedPath, union model.Rect) string {
 	fmt.Fprintf(h, "vec:%d:%.0fx%.0f:", len(items), math.Round(union.Width), math.Round(union.Height))
 	for _, it := range items {
 		fmt.Fprintf(h, "(%.0f,%.0f,%.0f,%.0f,%d,%s,%s,%s)", it.rx, it.ry, it.rw, it.rh, it.seg, it.op, it.sc, it.fc)
+	}
+
+	// Include interior diagram text labels relative to the cluster origin so editing a
+	// diagram label triggers IMG CHANGED while shifting an unchanged diagram keeps the same digest.
+	if len(interiorSpans) > 0 {
+		type relLabel struct {
+			rx, ry float64
+			text   string
+		}
+		labels := make([]relLabel, 0, len(interiorSpans))
+		for _, sp := range interiorSpans {
+			labels = append(labels, relLabel{
+				rx:   math.Round((sp.BBox.X - union.X) * 2),
+				ry:   math.Round((sp.BBox.Y - union.Y) * 2),
+				text: strings.TrimSpace(sp.Text),
+			})
+		}
+		sort.Slice(labels, func(i, j int) bool {
+			if labels[i].ry != labels[j].ry {
+				return labels[i].ry < labels[j].ry
+			}
+			if labels[i].rx != labels[j].rx {
+				return labels[i].rx < labels[j].rx
+			}
+			return labels[i].text < labels[j].text
+		})
+		h.Write([]byte("|txt:"))
+		for _, lb := range labels {
+			fmt.Fprintf(h, "(%.0f,%.0f,%s)", lb.rx, lb.ry, lb.text)
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
