@@ -58,6 +58,7 @@ func loadFont(xRef *pdfmodel.XRefTable, fontObj types.Object) *fontInfo {
 		if sd, _, err := xRef.DereferenceStreamDict(tuObj); err == nil && sd != nil {
 			if err := sd.DecodeWithLimit(maxStreamDecodeBytes); err == nil {
 				parseToUnicodeCMap(sd.Content, fi)
+				sd.Content = nil
 			}
 		}
 	}

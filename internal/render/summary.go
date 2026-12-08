@@ -385,6 +385,9 @@ func registerSummaryPage(
 	if err := contentSD.Encode(); err != nil {
 		return nil, fmt.Errorf("encode summary content stream: %w", err)
 	}
+	if len(contentSD.Raw) > 0 {
+		contentSD.Content = nil
+	}
 	contentRef, err := dst.IndRefForNewObject(*contentSD)
 	if err != nil {
 		return nil, fmt.Errorf("register summary content stream: %w", err)

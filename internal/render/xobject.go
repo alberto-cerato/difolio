@@ -42,6 +42,9 @@ func (im *pageImporter) importPageAsForm(ctx context.Context, pageNr int, page m
 		// Treat missing/empty content stream as a blank page cleanly.
 		content = nil
 	}
+	// Release source page content stream buffers immediately after reading since
+	// each source page is imported at most once.
+	releaseSourcePageContents(im.src.XRefTable, pageDict)
 
 	var migratedRes types.Object = types.Dict{}
 	if inh != nil && inh.Resources != nil {
@@ -75,6 +78,11 @@ func (im *pageImporter) importPageAsForm(ctx context.Context, pageNr int, page m
 
 	if err := sd.Encode(); err != nil {
 		return nil, fmt.Errorf("encode form stream for page %d: %w", pageNr, err)
+	}
+	// Drop uncompressed Content once compressed Raw bytes are generated so dst does
+	// not retain both uncompressed and compressed copies across 500+ spreads.
+	if len(sd.Raw) > 0 {
+		sd.Content = nil
 	}
 
 	ref, err := im.dst.IndRefForNewObject(*sd)
@@ -217,11 +225,14 @@ func (im *pageImporter) cloneStreamDict(sd *types.StreamDict) (types.StreamDict,
 	}
 	clonedDict.Delete("Length")
 
-	rawCopy := make([]byte, len(sd.Raw))
-	copy(rawCopy, sd.Raw)
-
-	contentCopy := make([]byte, len(sd.Content))
-	copy(contentCopy, sd.Content)
+	var rawCopy, contentCopy []byte
+	if len(sd.Raw) > 0 {
+		rawCopy = make([]byte, len(sd.Raw))
+		copy(rawCopy, sd.Raw)
+	} else if len(sd.Content) > 0 {
+		contentCopy = make([]byte, len(sd.Content))
+		copy(contentCopy, sd.Content)
+	}
 
 	filters := make([]types.PDFFilter, len(sd.FilterPipeline))
 	copy(filters, sd.FilterPipeline)
@@ -248,6 +259,32 @@ func (im *pageImporter) cloneStreamDict(sd *types.StreamDict) (types.StreamDict,
 		if err := out.Encode(); err != nil {
 			return types.StreamDict{}, fmt.Errorf("encode cloned stream: %w", err)
 		}
+		if len(out.Raw) > 0 {
+			out.Content = nil
+		}
 	}
 	return out, nil
+}
+
+func releaseSourcePageContents(xRef *pdfmodel.XRefTable, pageDict types.Dict) {
+	if xRef == nil || pageDict == nil {
+		return
+	}
+	contentsObj, ok := pageDict.Find("Contents")
+	if !ok {
+		return
+	}
+	clearStream := func(obj types.Object) {
+		if sd, _, err := xRef.DereferenceStreamDict(obj); err == nil && sd != nil {
+			sd.Content = nil
+			sd.Raw = nil
+		}
+	}
+	if arr, err := xRef.DereferenceArray(contentsObj); err == nil && arr != nil {
+		for _, elem := range arr {
+			clearStream(elem)
+		}
+		return
+	}
+	clearStream(contentsObj)
 }

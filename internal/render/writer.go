@@ -144,6 +144,13 @@ func RenderPDF(
 		spreadRefs = append(spreadRefs, ref)
 	}
 
+	// Release source PDF contexts and resource remap tables before serializing outCtx
+	// so peak memory stays bounded during final output writing on 500+ page documents.
+	oldImporter = nil
+	newImporter = nil
+	oldCtx = nil
+	newCtx = nil
+
 	kids := make(types.Array, 0, len(spreadRefs)+1)
 	if !opts.NoSummary {
 		issuesURL := strings.TrimSpace(opts.IssuesURL)

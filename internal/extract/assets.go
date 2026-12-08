@@ -140,6 +140,11 @@ func computeImageDigest(sd *types.StreamDict, pw, ph int) string {
 	// Decode Flate/LZW/ASCII85/RunLength filters via pdfcpu to compare decoded pixel samples
 	// rather than raw compressed stream bytes (ignoring lossless recompression differences).
 	if err := sd.DecodeWithLimit(maxStreamDecodeBytes); err == nil && len(sd.Content) > 0 {
+		// Release decoded pixel buffer immediately after hashing so multi-hundred-page
+		// image-heavy documents do not retain uncompressed bitmaps in RAM.
+		defer func() {
+			sd.Content = nil
+		}()
 		if img, _, err := image.Decode(bytes.NewReader(sd.Content)); err == nil {
 			writeCanonicalRGBA(h, img)
 			return hex.EncodeToString(h.Sum(nil))

@@ -79,29 +79,29 @@ func OpenContext(ctx context.Context, path string) (*pdfmodel.Context, os.FileIn
 	return pdfCtx, info, nil
 }
 
-// ExtractDocument reads a PDF file and extracts page metadata, positioned text spans,
-// and visual assets for every page.
-func ExtractDocument(ctx context.Context, path, side string) (model.Document, error) {
+// StreamDocument reads a PDF file page by page, invoking onPage for each extracted page
+// and immediately releasing decoded page content stream buffers so peak memory stays
+// bounded on book-scale (500+ page) documents.
+func StreamDocument(ctx context.Context, path, side string, onPage func(model.Page) error) (model.DocumentMeta, error) {
 	pdfCtx, info, err := OpenContext(ctx, path)
 	if err != nil {
-		return model.Document{}, err
+		return model.DocumentMeta{}, err
 	}
 
-	doc := model.Document{
-		Path:     path,
-		FileName: filepath.Base(path),
-		FileSize: info.Size(),
-		Pages:    make([]model.Page, 0, pdfCtx.PageCount),
+	meta := model.DocumentMeta{
+		FileName:  filepath.Base(path),
+		FileSize:  info.Size(),
+		PageCount: pdfCtx.PageCount,
 	}
 
 	for pageNr := 1; pageNr <= pdfCtx.PageCount; pageNr++ {
 		if err := ctx.Err(); err != nil {
-			return model.Document{}, fmt.Errorf("extract page %d: %w", pageNr, err)
+			return model.DocumentMeta{}, fmt.Errorf("extract page %d: %w", pageNr, err)
 		}
 
 		pageDict, _, inh, err := pdfCtx.PageDict(ctx, pageNr, true)
 		if err != nil {
-			return model.Document{}, fmt.Errorf("%w (%s page %d): %v", ErrCorruptPDF, path, pageNr, err)
+			return model.DocumentMeta{}, fmt.Errorf("%w (%s page %d): %v", ErrCorruptPDF, path, pageNr, err)
 		}
 
 		crop := resolveVisibleBox(inh)
@@ -138,11 +138,57 @@ func ExtractDocument(ctx context.Context, path, side string) (model.Document, er
 			page.Spans = spans
 			page.Assets = assets
 		}
+		releasePageContentStreams(pdfCtx.XRefTable, pageDict)
 
-		doc.Pages = append(doc.Pages, page)
+		if err := onPage(page); err != nil {
+			return model.DocumentMeta{}, err
+		}
 	}
 
+	return meta, nil
+}
+
+// ExtractDocument reads a PDF file and extracts page metadata, positioned text spans,
+// and visual assets for every page.
+func ExtractDocument(ctx context.Context, path, side string) (model.Document, error) {
+	doc := model.Document{
+		Path:     path,
+		FileName: filepath.Base(path),
+	}
+	meta, err := StreamDocument(ctx, path, side, func(page model.Page) error {
+		doc.Pages = append(doc.Pages, page)
+		return nil
+	})
+	if err != nil {
+		return model.Document{}, err
+	}
+	doc.FileName = meta.FileName
+	doc.FileSize = meta.FileSize
 	return doc, nil
+}
+
+// releasePageContentStreams clears decoded content buffers on a page's /Contents
+// stream object(s) so GC can reclaim page stream memory immediately after parsing.
+func releasePageContentStreams(xRef *pdfmodel.XRefTable, pageDict types.Dict) {
+	if xRef == nil || pageDict == nil {
+		return
+	}
+	contentsObj, ok := pageDict.Find("Contents")
+	if !ok {
+		return
+	}
+	clearStream := func(obj types.Object) {
+		if sd, _, err := xRef.DereferenceStreamDict(obj); err == nil && sd != nil {
+			sd.Content = nil
+		}
+	}
+	if arr, err := xRef.DereferenceArray(contentsObj); err == nil && arr != nil {
+		for _, elem := range arr {
+			clearStream(elem)
+		}
+		return
+	}
+	clearStream(contentsObj)
 }
 
 func resolveVisibleBox(inh *pdfmodel.InheritedPageAttrs) *types.Rectangle {

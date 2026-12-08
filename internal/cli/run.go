@@ -10,6 +10,7 @@ import (
 	"github.com/alberto-cerato/difolio/internal/diff"
 	"github.com/alberto-cerato/difolio/internal/extract"
 	"github.com/alberto-cerato/difolio/internal/layout"
+	"github.com/alberto-cerato/difolio/internal/model"
 	"github.com/alberto-cerato/difolio/internal/render"
 )
 
@@ -61,17 +62,17 @@ func execute(ctx context.Context, cfg Config, nowFn func() time.Time) error {
 		return err
 	}
 
-	oldRaw, err := extract.ExtractDocument(ctx, cfg.OldPath, "old")
+	// Stream-extract and analyze each input PDF sequentially so raw spans and
+	// pdfcpu extraction contexts are released immediately per page and never
+	// held simultaneously across both documents on 500+ page books.
+	oldDoc, err := loadAnalyzedDocument(ctx, cfg.OldPath, "old")
 	if err != nil {
 		return fmt.Errorf("read old pdf: %w", err)
 	}
-	newRaw, err := extract.ExtractDocument(ctx, cfg.NewPath, "new")
+	newDoc, err := loadAnalyzedDocument(ctx, cfg.NewPath, "new")
 	if err != nil {
 		return fmt.Errorf("read new pdf: %w", err)
 	}
-
-	oldDoc := layout.AnalyzeDocument(oldRaw, "old")
-	newDoc := layout.AnalyzeDocument(newRaw, "new")
 
 	result, err := diff.Compare(oldDoc, newDoc, diff.Options{
 		ShiftThreshold: cfg.ShiftThreshold,
@@ -81,6 +82,9 @@ func execute(ctx context.Context, cfg Config, nowFn func() time.Time) error {
 	if err != nil {
 		return fmt.Errorf("compare pdfs: %w", err)
 	}
+	// Release analyzed page slices before rendering opens the output PDF context.
+	oldDoc = model.Document{}
+	newDoc = model.Document{}
 
 	renderOpts := render.Options{
 		NoSummary:      cfg.NoSummary,
@@ -93,4 +97,18 @@ func execute(ctx context.Context, cfg Config, nowFn func() time.Time) error {
 		return fmt.Errorf("render comparison pdf: %w", err)
 	}
 	return nil
+}
+
+func loadAnalyzedDocument(ctx context.Context, path, side string) (model.Document, error) {
+	doc := model.Document{Path: path}
+	meta, err := extract.StreamDocument(ctx, path, side, func(page model.Page) error {
+		doc.Pages = append(doc.Pages, layout.AnalyzePage(page, side))
+		return nil
+	})
+	if err != nil {
+		return model.Document{}, err
+	}
+	doc.FileName = meta.FileName
+	doc.FileSize = meta.FileSize
+	return doc, nil
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -285,5 +286,96 @@ func TestEndToEnd_DoesNotTouchUserConfigDir(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("difolio accessed user config dir or failed in stateless subprocess: %v\n%s", err, string(out))
+	}
+}
+
+func TestEndToEnd_BookScale500PagesBoundedMemory(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping 500-page book-scale test in -short mode")
+	}
+
+	dir := t.TempDir()
+	const basePages = 500
+	oldPages := make([]testpdf.PageSpec, basePages)
+	newPages := make([]testpdf.PageSpec, 0, basePages+2)
+
+	for i := 0; i < basePages; i++ {
+		pNum := i + 1
+		baseText := fmt.Sprintf("Chapter %d section %d book-scale semantic comparison paragraph with stable prose across revisions.", (pNum/20)+1, pNum)
+		oldPage := testpdf.PageSpec{
+			Width:  612,
+			Height: 792,
+			Texts: []testpdf.TextItem{
+				{X: 72, Y: 100, FontSize: 12, Text: baseText},
+				{X: 72, Y: 130, FontSize: 11, Text: fmt.Sprintf("Secondary unchanged reference line on page %d.", pNum)},
+			},
+		}
+		if pNum%25 == 0 {
+			oldPage.Images = []testpdf.ImageItem{
+				{X: 72, Y: 200, Width: 120, Height: 80, PixelW: 16, PixelH: 16, Color: color.RGBA{R: 40, G: 100, B: 200, A: 255}},
+			}
+		}
+		oldPages[i] = oldPage
+
+		newPage := oldPage
+		if pNum%15 == 0 {
+			newPage.Texts = []testpdf.TextItem{
+				{X: 72, Y: 100, FontSize: 12, Text: fmt.Sprintf("Chapter %d section %d book-scale semantic comparison paragraph with revised prose across revisions.", (pNum/20)+1, pNum)},
+				{X: 72, Y: 130, FontSize: 11, Text: fmt.Sprintf("Secondary unchanged reference line on page %d.", pNum)},
+			}
+		}
+		newPages = append(newPages, newPage)
+
+		if pNum == 150 || pNum == 350 {
+			newPages = append(newPages, testpdf.PageSpec{
+				Width:  612,
+				Height: 792,
+				Texts:  []testpdf.TextItem{{X: 72, Y: 100, FontSize: 12, Text: fmt.Sprintf("Inserted appendix page after chapter marker %d.", pNum)}},
+			})
+		}
+	}
+
+	oldPath, err := testpdf.WriteFile(dir, "book-old.pdf", testpdf.DocumentSpec{Pages: oldPages})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newPath, err := testpdf.WriteFile(dir, "book-new.pdf", testpdf.DocumentSpec{Pages: newPages})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outPath := filepath.Join(dir, "book-diff.pdf")
+
+	runtime.GC()
+	var before runtime.MemStats
+	runtime.ReadMemStats(&before)
+
+	start := time.Now()
+	var stdout, stderr bytes.Buffer
+	code := cli.RunWithClock(context.Background(), []string{oldPath, newPath, "-o", outPath}, &stdout, &stderr, fixedClock)
+	elapsed := time.Since(start)
+	if code != 0 {
+		t.Fatalf("500-page book run failed with code %d: %s", code, stderr.String())
+	}
+
+	runtime.GC()
+	var after runtime.MemStats
+	runtime.ReadMemStats(&after)
+
+	t.Logf("500-page comparison completed in %v (post-GC HeapAlloc=%.1f MB, HeapSys=%.1f MB)",
+		elapsed, float64(after.HeapAlloc)/(1024*1024), float64(after.HeapSys)/(1024*1024))
+
+	// Post-GC retained heap must stay well bounded (no leaked document/stream state).
+	const maxRetainedMB = 64
+	if after.HeapAlloc > maxRetainedMB*1024*1024 {
+		t.Fatalf("post-GC HeapAlloc = %.1f MB, exceeds %d MB bound", float64(after.HeapAlloc)/(1024*1024), maxRetainedMB)
+	}
+
+	// Verify output PDF opens cleanly and contains paginated summary pages + all 502 spreads.
+	pdfCtx, _, err := extract.OpenContext(context.Background(), outPath)
+	if err != nil {
+		t.Fatalf("OpenContext(%s) failed: %v", outPath, err)
+	}
+	if pdfCtx.PageCount < basePages+3 {
+		t.Fatalf("PageCount = %d, want >= %d (paginated summary + 502 spreads)", pdfCtx.PageCount, basePages+3)
 	}
 }

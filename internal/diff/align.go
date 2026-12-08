@@ -39,31 +39,29 @@ func alignPages(oldPages, newPages []model.Page) []pagePair {
 		newSigs[j] = buildPageSignature(newPages[j])
 	}
 
-	// dp[i][j] = optimal alignment score for oldPages[:i] and newPages[:j].
-	dp := make([][]float64, m+1)
-	move := make([][]uint8, m+1) // 0=diag (pair), 1=up (delete old), 2=left (add new)
-	for i := 0; i <= m; i++ {
-		dp[i] = make([]float64, n+1)
-		move[i] = make([]uint8, n+1)
-	}
+	// Rolling 2-row DP score vectors + compact flat uint8 move table keeps
+	// alignment memory O(n + m*n bytes) even on 500+ page books.
+	cols := n + 1
+	prevDP := make([]float64, cols)
+	curDP := make([]float64, cols)
+	move := make([]uint8, (m+1)*cols) // 0=diag (pair), 1=up (delete old), 2=left (add new)
 
-	for i := 1; i <= m; i++ {
-		dp[i][0] = float64(i) * gapPenalty
-		move[i][0] = 1
-	}
 	for j := 1; j <= n; j++ {
-		dp[0][j] = float64(j) * gapPenalty
-		move[0][j] = 2
+		prevDP[j] = float64(j) * gapPenalty
+		move[j] = 2
 	}
 
 	for i := 1; i <= m; i++ {
+		rowOff := i * cols
+		curDP[0] = float64(i) * gapPenalty
+		move[rowOff] = 1
 		for j := 1; j <= n; j++ {
 			sim := pageSimilarity(oldSigs[i-1], newSigs[j-1])
 			// Tiny positional tie-breaker so identical repeated pages align monotonically.
 			posBonus := 1e-6 * (1.0 - math.Abs(float64(i)/float64(m)-float64(j)/float64(n)))
-			diag := dp[i-1][j-1] + sim + posBonus
-			del := dp[i-1][j] + gapPenalty
-			add := dp[i][j-1] + gapPenalty
+			diag := prevDP[j-1] + sim + posBonus
+			del := prevDP[j] + gapPenalty
+			add := curDP[j-1] + gapPenalty
 
 			best := diag
 			dir := uint8(0)
@@ -75,16 +73,17 @@ func alignPages(oldPages, newPages []model.Page) []pagePair {
 				best = add
 				dir = 2
 			}
-			dp[i][j] = best
-			move[i][j] = dir
+			curDP[j] = best
+			move[rowOff+j] = dir
 		}
+		prevDP, curDP = curDP, prevDP
 	}
 
 	// Backtrack from (m, n) to (0, 0).
 	var rev []pagePair
 	i, j := m, n
 	for i > 0 || j > 0 {
-		switch move[i][j] {
+		switch move[i*cols+j] {
 		case 0:
 			op := oldPages[i-1]
 			np := newPages[j-1]

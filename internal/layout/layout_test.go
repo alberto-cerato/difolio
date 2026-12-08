@@ -74,6 +74,9 @@ func TestAnalyzePage_ParagraphGrouping(t *testing.T) {
 	if page.Blocks[0].NormalizedHash == "" || page.Blocks[0].NormalizedHash == page.Blocks[1].NormalizedHash {
 		t.Fatalf("expected distinct non-empty hashes: %q vs %q", page.Blocks[0].NormalizedHash, page.Blocks[1].NormalizedHash)
 	}
+	if len(page.Spans) != 0 {
+		t.Fatalf("AnalyzePage should release raw Spans after building Blocks, still retained %d spans", len(page.Spans))
+	}
 }
 
 func TestAnalyzePage_FullWidthParagraphStaysUnifiedOnPageWithColumns(t *testing.T) {

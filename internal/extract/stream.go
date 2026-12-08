@@ -420,6 +420,9 @@ func (p *pageInterpreter) handleXObject(resources types.Dict, name string, state
 		if err := sd.DecodeWithLimit(maxStreamDecodeBytes); err != nil {
 			return
 		}
+		defer func() {
+			sd.Content = nil
+		}()
 		formState := state
 		if matObj, ok := sd.Find("Matrix"); ok {
 			if arr, err := p.xRef.DereferenceArray(matObj); err == nil && len(arr) >= 6 {

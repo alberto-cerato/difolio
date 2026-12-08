@@ -28,6 +28,9 @@ func AnalyzeDocument(doc model.Document, side string) model.Document {
 // figures never receive body-text highlights or strikethroughs.
 func AnalyzePage(page model.Page, side string) model.Page {
 	out := page
+	// Raw spans are consumed during block construction and never needed downstream;
+	// release them immediately to keep peak memory bounded on 500+ page documents.
+	out.Spans = nil
 	if len(page.Spans) == 0 {
 		out.Blocks = nil
 		return out

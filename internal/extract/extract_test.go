@@ -188,6 +188,45 @@ func TestLoadFont_Type3FontMatrixScalesWidths(t *testing.T) {
 	}
 }
 
+func TestStreamDocument_OrderAndEarlyStop(t *testing.T) {
+	dir := t.TempDir()
+	pdfPath, err := testpdf.WriteFile(dir, "multi.pdf", testpdf.DocumentSpec{
+		Pages: []testpdf.PageSpec{
+			{Width: 612, Height: 792, Texts: []testpdf.TextItem{{X: 72, Y: 100, FontSize: 12, Text: "Page one"}}},
+			{Width: 612, Height: 792, Texts: []testpdf.TextItem{{X: 72, Y: 100, FontSize: 12, Text: "Page two"}}},
+			{Width: 612, Height: 792, Texts: []testpdf.TextItem{{X: 72, Y: 100, FontSize: 12, Text: "Page three"}}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var visited []int
+	meta, err := StreamDocument(context.Background(), pdfPath, "old", func(p model.Page) error {
+		visited = append(visited, p.Number)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("StreamDocument failed: %v", err)
+	}
+	if meta.PageCount != 3 || meta.FileName != "multi.pdf" || meta.FileSize <= 0 {
+		t.Fatalf("unexpected meta: %+v", meta)
+	}
+	if len(visited) != 3 || visited[0] != 1 || visited[1] != 2 || visited[2] != 3 {
+		t.Fatalf("visited pages = %v, want [1 2 3]", visited)
+	}
+
+	sentinel := errors.New("stop after page 1")
+	stoppedCount := 0
+	_, err = StreamDocument(context.Background(), pdfPath, "old", func(p model.Page) error {
+		stoppedCount++
+		return sentinel
+	})
+	if !errors.Is(err, sentinel) || stoppedCount != 1 {
+		t.Fatalf("early stop got err=%v count=%d, want sentinel and count=1", err, stoppedCount)
+	}
+}
+
 func TestExtractAssets_LosslessRecompressionVsVisualChangeAndDecorations(t *testing.T) {
 	dir := t.TempDir()
 
