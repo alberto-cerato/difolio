@@ -500,6 +500,11 @@ func drawSummaryLegend(w *bytes.Buffer, x, y, width, height float64, pal palette
 
 func formatSpreadLabel(s diff.PageChangeSummary) string {
 	switch s.Kind {
+	case diff.SpreadOverflow:
+		if s.OldPageNumber > 0 {
+			return fmt.Sprintf("Spread %d  (Old p.%d)", s.SpreadIndex, s.OldPageNumber)
+		}
+		return fmt.Sprintf("Spread %d  (New p.%d)", s.SpreadIndex, s.NewPageNumber)
 	case diff.SpreadPageAdded:
 		return fmt.Sprintf("Spread %d  (New p.%d ADDED)", s.SpreadIndex, s.NewPageNumber)
 	case diff.SpreadPageDeleted:

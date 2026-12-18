@@ -21,6 +21,8 @@ const (
 	SpreadPageAdded
 	// SpreadPageDeleted pairs a deleted old page on the left with a "PAGE DELETED" placeholder on the right.
 	SpreadPageDeleted
+	// SpreadOverflow preserves a one-sided continuation without a structural label.
+	SpreadOverflow
 )
 
 // ChangeKind classifies a semantic difference for scorecard and connector attribution.
@@ -113,7 +115,7 @@ func (s PageChangeSummary) Total() int {
 
 // HasChanges reports whether this spread contains any semantic or structural difference.
 func (s PageChangeSummary) HasChanges() bool {
-	return s.Total() > 0 || s.Kind != SpreadPaired
+	return s.Total() > 0 || s.Kind == SpreadPageAdded || s.Kind == SpreadPageDeleted
 }
 
 // Scorecard aggregates change counts across all spreads included in a DiffResult.

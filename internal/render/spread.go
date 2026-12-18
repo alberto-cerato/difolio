@@ -96,7 +96,7 @@ func buildSpreadPage(
 		}
 		xobjs["LeftPage"] = *ref
 		drawPlacedForm(&stream, "LeftPage", geom.leftTr, geom.canvasH)
-	} else {
+	} else if sp.Kind == diff.SpreadPageAdded {
 		drawPlaceholderPage(&stream, 0, 0, geom.leftSlotW, geom.canvasH, "PAGE ADDED", pal.AdditionStroke)
 	}
 
@@ -108,7 +108,7 @@ func buildSpreadPage(
 		}
 		xobjs["RightPage"] = *ref
 		drawPlacedForm(&stream, "RightPage", geom.rightTr, geom.canvasH)
-	} else {
+	} else if sp.Kind == diff.SpreadPageDeleted {
 		drawPlaceholderPage(&stream, geom.gutterX+geom.gutterW, 0, geom.rightSlotW, geom.canvasH, "PAGE DELETED", pal.DeletionStroke)
 	}
 

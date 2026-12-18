@@ -8,11 +8,9 @@ import (
 // diffSpreadAssets compares visual assets (embedded raster images and non-trivial vector
 // drawing groups) on a single aligned spread, populating AssetChanges and Shifts.
 func diffSpreadAssets(sp *SpreadDiff, shiftThreshold float64) {
-	switch sp.Kind {
-	case SpreadPageAdded:
-		if sp.NewPage == nil {
-			return
-		}
+	// Overflow has one real page too. Text continuity cannot suppress assets.
+	switch {
+	case sp.OldPage == nil && sp.NewPage != nil:
 		for _, a := range sp.NewPage.Assets {
 			bb := a.BBox
 			sp.AssetChanges = append(sp.AssetChanges, AssetAnnotation{
@@ -22,10 +20,7 @@ func diffSpreadAssets(sp *SpreadDiff, shiftThreshold float64) {
 			})
 		}
 		return
-	case SpreadPageDeleted:
-		if sp.OldPage == nil {
-			return
-		}
+	case sp.NewPage == nil && sp.OldPage != nil:
 		for _, a := range sp.OldPage.Assets {
 			bb := a.BBox
 			sp.AssetChanges = append(sp.AssetChanges, AssetAnnotation{
